@@ -1,0 +1,155 @@
+// The C interface of dessen_runtime.h over dessen::Session, configured for the
+// screen tests: every argument of every draw call, the trace kept rather than
+// printed, and, with pictures, FreeInk's framebuffer.
+// The paint and measure follow the runner's DESSEN_PAINT (host/main.cpp).
+#include "dessen_runtime.h"
+
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <exception>
+#include <memory>
+#include <new>
+#include <string>
+#include <vector>
+
+#include "Session.h"
+#include "Version.h"
+
+namespace {
+
+// The byte the runner paints with (host/main.cpp).
+constexpr uint8_t kPaint = 0xa5;
+
+const char* orEmpty(const char* text) { return text ? text : ""; }
+
+}  // namespace
+
+struct dessen_session {
+  std::unique_ptr<dessen::Session> session;
+  int startCode = 0;
+  std::string failure;  // a C++ exception's text: it overrides the session's error
+  std::vector<uint8_t> png;
+  bool painted = false;
+  uint32_t heapStart = 0, heapLength = 0, stackStart = 0;
+};
+
+extern "C" {
+
+const char* dessen_version(void) { return DESSEN_RUNNER_VERSION; }
+
+dessen_session* dessen_open(const dessen_options* options) {
+  if (!options || !options->image) return nullptr;
+  try {
+    dessen::RunConfig config;
+    config.image = options->image;
+    config.manifest = orEmpty(options->manifest);
+    config.fsRoot = orEmpty(options->fs_root);
+    config.netRoot = orEmpty(options->net_root);
+    config.now = options->now < 0 ? -1 : static_cast<long long>(options->now);
+    config.seed = options->seed;
+    config.width = options->width, config.height = options->height;
+    config.hasTouch = options->has_touch != 0, config.hasButtons = options->has_buttons != 0;
+    config.detail = true, config.snapshot = options->pictures != 0, config.echo = false;
+    // The fixed world every run gets: the same zone on every machine.
+    setenv("TZ", "UTC", 1);
+    tzset();
+    auto handle = std::make_unique<dessen_session>();
+    handle->session = std::make_unique<dessen::Session>(config);
+    handle->startCode = handle->session->start();
+    return handle.release();
+  } catch (...) {
+    return nullptr;
+  }
+}
+
+void dessen_close(dessen_session* session) { delete session; }
+
+int dessen_paint(dessen_session* session, uint32_t heapStart, uint32_t heapLength, uint32_t stackStart) {
+  if (!session || session->startCode) return -1;
+  const uint32_t top = session->session->host().vm().mem_size;
+  if (heapStart > top || heapLength > top - heapStart || stackStart > top) return -1;
+  uint8_t* memory = session->session->memory();
+  memset(memory + heapStart, kPaint, heapLength);
+  memset(memory + stackStart, kPaint, top - stackStart);
+  session->painted = true;
+  session->heapStart = heapStart, session->heapLength = heapLength, session->stackStart = stackStart;
+  return 0;
+}
+
+int dessen_measure(dessen_session* session, uint32_t* heap, uint32_t* stack, uint32_t* freeBytes) {
+  if (!session || !session->painted || !heap || !stack || !freeBytes) return -1;
+  const uint8_t* memory = session->session->memory();
+  const uint32_t top = session->session->host().vm().mem_size;
+  uint32_t heapTop = session->heapStart + session->heapLength;
+  while (heapTop > session->heapStart && memory[heapTop - 1] == kPaint) --heapTop;
+  uint32_t stackLow = session->stackStart;
+  while (stackLow < top && memory[stackLow] == kPaint) ++stackLow;
+  *heap = heapTop - session->heapStart;
+  *stack = top - stackLow;
+  *freeBytes = stackLow - session->stackStart;
+  return 0;
+}
+
+int dessen_run(dessen_session* session) {
+  if (!session) return -1;
+  if (session->startCode) return 0;
+  try {
+    session->session->run();
+    return 0;
+  } catch (const std::exception& error) {
+    session->failure = std::string("the run threw: ") + error.what();
+  } catch (...) {
+    session->failure = "the run threw";
+  }
+  return -1;
+}
+
+int dessen_events(dessen_session* session, const char* text, size_t length) {
+  if (!session || (!text && length)) return -1;
+  try {
+    session->session->input.append(std::string(text ? text : "", length));
+  } catch (...) {
+    session->failure = "out of memory";
+    return -1;
+  }
+  return dessen_run(session);
+}
+
+size_t dessen_line_count(const dessen_session* session) { return session ? session->session->lines().size() : 0; }
+
+const char* dessen_line(const dessen_session* session, size_t index, size_t* length) {
+  if (!session || !length || index >= session->session->lines().size()) return nullptr;
+  const std::string& line = session->session->lines()[index];
+  *length = line.size();
+  return line.data();
+}
+
+const char* dessen_error(const dessen_session* session, size_t* length) {
+  if (!session || !length) return nullptr;
+  const std::string& text = session->failure.empty() ? session->session->error() : session->failure;
+  if (text.empty()) return nullptr;
+  *length = text.size();
+  return text.data();
+}
+
+int dessen_state(const dessen_session* session, int32_t* status) {
+  if (!session || !status) return -1;
+  if (session->startCode) return *status = session->startCode, DESSEN_FAILED;
+  *status = session->session->status();
+  return session->session->ended() ? DESSEN_ENDED : DESSEN_WAITING;
+}
+
+const uint8_t* dessen_png(dessen_session* session, size_t* length) {
+  if (!session || !length) return nullptr;
+  try {
+    session->png = session->session->png();
+  } catch (...) {
+    session->png.clear();
+  }
+  if (session->png.empty()) return nullptr;
+  *length = session->png.size();
+  return session->png.data();
+}
+
+}  // extern "C"

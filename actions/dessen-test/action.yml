@@ -1,0 +1,62 @@
+# dessen-test: an app repository's checks and screen tests, with nothing else
+# installed. Builds dsn from this repository, with the dessen runtime (the VM,
+# the FreeInk binding, and FreeInk's renderer and fonts) compiled in, then
+# runs `dsn check`, `dsn build --test` (the release build, held to the app's
+# memory, and the test build) and `dsn test`. The job's summary gets
+# `dsn report`; when a screen fails, the diff images are uploaded as the
+# `screen-diffs` artifact.
+#
+#   - uses: actions/checkout@v4
+#   - uses: Free-Ink/dessen-cli/actions/dessen-test@main
+#
+# `dsn new` makes an app laid out the way it expects (templates/xpui-app).
+name: dessen-test
+description: Check, build and screen-test a dessen app with dsn
+inputs:
+  dessen:
+    description: The dessen branch or tag whose runtime dsn compiles in (the goldens record its version)
+    default: "master"
+  app:
+    description: The app's folder, where its Cargo.toml is
+    default: "."
+  locked:
+    description: Build the versions the committed Cargo.lock names ("true" or "false")
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - name: Install dsn
+      shell: bash
+      run: '"$GITHUB_ACTION_PATH/install.sh"'
+      env:
+        DESSEN_REF: ${{ inputs.dessen }}
+    - name: dsn check
+      shell: bash
+      run: dsn check --app "$DSN_APP"
+      env:
+        DSN_APP: ${{ inputs.app }}
+    - name: dsn build
+      shell: bash
+      run: dsn build --test --app "$DSN_APP" $([ "$DSN_LOCKED" = true ] && echo --locked)
+      env:
+        DSN_APP: ${{ inputs.app }}
+        DSN_LOCKED: ${{ inputs.locked }}
+    - name: dsn test
+      shell: bash
+      run: dsn test --no-build --app "$DSN_APP"
+      env:
+        DSN_APP: ${{ inputs.app }}
+    - name: dsn report
+      if: always()
+      shell: bash
+      run: |
+        { echo '```'; dsn report --no-build --app "$DSN_APP" || true; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      env:
+        DSN_APP: ${{ inputs.app }}
+    - name: Upload the screen diffs
+      if: failure()
+      uses: actions/upload-artifact@v4
+      with:
+        name: screen-diffs
+        path: ${{ inputs.app }}/build/screen-diffs
+        if-no-files-found: ignore

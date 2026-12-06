@@ -1,0 +1,34 @@
+# Every push and pull request: formatted, no clippy warnings, the unit tests.
+# dsn compiles the dessen runtime from dessen and the FreeInk SDK, checked out
+# into vendor/ (where build.rs looks first); the SDK at the commit dessen pins.
+# scripts/end-to-end.sh needs drawtest built in dessen (a RISC-V toolchain);
+# it runs by hand, and dessen-apps' CI runs every xpui app's walks with dsn.
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Free-Ink/dessen
+          path: vendor/dessen
+      - name: Read the FreeInk SDK pin
+        id: sdk
+        run: echo "sha=$(tr -d '[:space:]' < vendor/dessen/abi/.freeink-sync)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: Free-Ink/freeink-sdk
+          ref: ${{ steps.sdk.outputs.sha }}
+          path: vendor/freeink-sdk
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+      - run: shellcheck install.sh

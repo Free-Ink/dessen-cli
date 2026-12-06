@@ -1,0 +1,3 @@
+{
+  "recommendations": ["rust-lang.rust-analyzer", "llvm-vs-code-extensions.vscode-clangd"]
+}

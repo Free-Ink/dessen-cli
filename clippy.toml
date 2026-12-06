@@ -1,0 +1,6 @@
+# No single-character names at all: not even i, x or n (min_ident_chars,
+# turned on in Cargo.toml's [workspace.lints]). A name says what it holds.
+allowed-idents-below-min-chars = []
+
+# Product names that look like code to doc_markdown; ".." keeps clippy's own list.
+doc-valid-idents = ["CrossPoint", "FreeInk", ".."]

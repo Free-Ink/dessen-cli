@@ -1,0 +1,80 @@
+# A tag v<version> (Cargo.toml's version): dsn built for macOS and Linux,
+# attached to a GitHub release as dsn-<target>.tar.gz with their SHA256SUMS,
+# and install.sh. These are the files install.sh, `dsn self-update` and
+# `cargo binstall dessen-cli` ([package.metadata.binstall], once on
+# crates.io) download. The release's notes are CHANGELOG.md's section for the
+# tag, else the changes since the last tag (`dsn changelog --release-notes`).
+# OpenSSL is built in (the default vendored-openssl feature), so a binary
+# needs nothing installed to run. Publishing to crates.io is `cargo publish`,
+# by hand.
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: aarch64-apple-darwin, os: macos-latest }
+          - { target: x86_64-apple-darwin, os: macos-latest }
+          # The oldest Ubuntu GitHub runs: the binary needs its glibc or newer.
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04 }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The tag is the package's version
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, Cargo.toml $version" >&2; exit 1; }
+      # dessen and the FreeInk SDK, where build.rs looks first (as in ci.yml).
+      - uses: actions/checkout@v4
+        with:
+          repository: Free-Ink/dessen
+          path: vendor/dessen
+      - name: Read the FreeInk SDK pin
+        id: sdk
+        run: echo "sha=$(tr -d '[:space:]' < vendor/dessen/abi/.freeink-sync)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: Free-Ink/freeink-sdk
+          ref: ${{ steps.sdk.outputs.sha }}
+          path: vendor/freeink-sdk
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+      - run: tar -czf dsn-${{ matrix.target }}.tar.gz -C target/${{ matrix.target }}/release dsn -C "$GITHUB_WORKSPACE" LICENSE
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dsn-${{ matrix.target }}
+          path: dsn-${{ matrix.target }}.tar.gz
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the tags and history dsn changelog reads
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum *.tar.gz > SHA256SUMS
+      - name: The changes since the last tag
+        run: |
+          tar -xzf dist/dsn-x86_64-unknown-linux-gnu.tar.gz -C "$RUNNER_TEMP" dsn
+          "$RUNNER_TEMP/dsn" changelog --to "$GITHUB_REF_NAME" --release-notes > "$RUNNER_TEMP/notes.md"
+        env:
+          GH_TOKEN: ${{ github.token }} # to read who wrote the commits
+      - run: gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS install.sh --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,6 @@
+{
+  // clangd reads build.rs's compile_commands.json for every C and C++ file,
+  // dessen's and the FreeInk SDK's included: their checkouts are outside this
+  // folder, where clangd would not find it on its own. CONTRIBUTING.md.
+  "clangd.arguments": ["--compile-commands-dir=${workspaceFolder}"]
+}

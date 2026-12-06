@@ -1,0 +1,121 @@
+[package]
+name = "dessen-cli"
+description = "Dessen CLI: make, check, build, test and run dessen apps"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/Free-Ink/dessen-cli"
+readme = "README.md"
+keywords = ["dessen", "e-paper", "e-reader", "freeink", "cli"]
+categories = ["command-line-utilities", "development-tools", "embedded"]
+publish = false
+# What `cargo package` puts in the crate: dsn's sources and template, and of
+# dessen and the FreeInk SDK (vendor/) only the files build.rs compiles, so
+# `cargo install dessen-cli` builds with nothing else checked out.
+include = [
+    "/Cargo.toml",
+    "/Cargo.lock",
+    "/README.md",
+    "/LICENSE",
+    "/build.rs",
+    "/src/**",
+    "/native/**",
+    "/docs/**",
+    "/templates/xpui-app/.gitignore",
+    "/templates/xpui-app/*.json",
+    "/templates/xpui-app/*.md",
+    "/templates/xpui-app/*.template",
+    "/templates/xpui-app/*.toml",
+    "/templates/xpui-app/.cargo/**",
+    "/templates/xpui-app/.github/**",
+    "/templates/xpui-app/src/**",
+    "/templates/xpui-app/tests/**",
+    "/vendor/dessen/vm/dessen_vm.[ch]",
+    "/vendor/dessen/sdk/dessen_abi.h",
+    "/vendor/dessen/sdk/dessen_calls.h",
+    "/vendor/dessen/sdk/dessen_sysnums.h",
+    "/vendor/dessen/freeink/DessenFreeInk.cpp",
+    "/vendor/dessen/freeink/*.h",
+    "/vendor/dessen/freeink/dessen_dispatch.inc",
+    "/vendor/dessen/host/*.h",
+    "/vendor/dessen/host/DesktopServices.cpp",
+    "/vendor/dessen/host/Png.cpp",
+    "/vendor/dessen/host/Session.cpp",
+    "/vendor/freeink-sdk/LICENSE",
+    "/vendor/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp",
+    "/vendor/freeink-sdk/libs/ui/FreeInkUI/include/**",
+    "/vendor/freeink-sdk/libs/ui/FreeInkUI/tools/gallery_font.h",
+    "/vendor/freeink-sdk/libs/ui/FreeInkUI/tools/keyboard_gallery_font.h",
+]
+
+# The dessen runtime (VM, FreeInk binding and renderer) is compiled in by
+# build.rs from dessen and the FreeInk SDK.
+links = "dessen"
+
+[[bin]]
+name = "dsn"
+path = "src/main.rs"
+
+[features]
+# OpenSSL built from source (openssl-src, about a minute; perl and make, which
+# macOS and Linux have) and linked in, so installing dsn needs no OpenSSL and
+# the binary needs none to run. `--no-default-features` links the system's.
+default = ["vendored-openssl"]
+vendored-openssl = ["openssl-sys/vendored"]
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive", "env"] }
+png = "0.18"
+rustc-demangle = "0.1.28"
+serde = { version = "1.0.229", features = ["derive"] }
+# preserve_order keeps a card's own settings.json in the order it was written.
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+# The SD cards `dsn run --web` writes. fatfs 0.3.6, the latest release (2019),
+# writes long-name entries before a folder's "." and "..", points a top
+# folder's ".." at cluster 2, and cannot set the hidden sectors: macOS's
+# fsck_msdos rejects its folders. Its master (0.4.0, unreleased) fixes all
+# three: pinned until 0.4.0 is on crates.io. No chrono: every timestamp on a
+# card is 1980-01-01 00:00, as eink-qemu's mksd.py writes them.
+fatfs = { git = "https://github.com/rafalh/rust-fatfs", rev = "38b3a7950bf0e765e34286d1dfe76c519ee347e2", default-features = false, features = ["std", "alloc", "lfn", "unicode"] }
+toml = "1.2.3"
+# `dsn run --web` keeps a copy of eink-qemu's web page and serves it from this
+# machine (src/emulator/web/mirror).
+ureq = "3.6.0"
+# `dsn self-update`: the release's tarball, checked against its SHA256SUMS.
+flate2 = "1.1.11"
+sha2 = "0.11.3"
+tar = { version = "0.4.46", default-features = false }
+# Linked for the runtime's desktop services (libcrypto) and pictures (zlib);
+# nothing in Rust calls them.
+libz-sys = { version = "1.1.33", features = ["static"] }
+openssl-sys = "0.9.118"
+
+[build-dependencies]
+cc = "1.13.0"
+
+# CI runs `cargo clippy --all-targets -- -D warnings`, so a warning fails it.
+[lints.rust]
+# Only src/runtime/ffi.rs, the calls into the runtime, allows it.
+unsafe_code = "deny"
+unused_qualifications = "warn"
+
+[lints.clippy]
+pedantic = { level = "warn", priority = -1 }
+# Names of one character (clippy.toml allows none).
+min_ident_chars = "warn"
+# A module with a folder keeps its code in that folder's mod.rs, beside its
+# parts and tests: never a name.rs beside a name/ folder.
+self_named_module_files = "warn"
+# Pedantic lints this package does not follow: every function would need
+# #[must_use], and this is a command, not a published API.
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+# `cargo binstall dessen-cli` downloads the binary a release built
+# (.github/workflows/release.yml) instead of compiling it.
+[package.metadata.binstall]
+pkg-url = "{ repo }/releases/download/v{ version }/dsn-{ target }.tar.gz"
+bin-dir = "dsn{ binary-ext }"
+pkg-fmt = "tgz"
