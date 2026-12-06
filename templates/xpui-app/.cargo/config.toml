@@ -1,0 +1,22 @@
+# Every app is a dessen image: RV32IM (the VM decodes no compressed
+# instructions), linked by dessen's link script, in at most the 64 KB a dessen
+# app gets: the link fails past APP_MEM.
+#
+# Building against local checkouts of xpui, xpui-backends or dessen: put a
+# [patch] table in .cargo/local.toml (keep it out of git). Without it the git
+# dependencies are used.
+include = [{ path = "local.toml", optional = true }]
+
+[build]
+target = "riscv32im-unknown-none-elf"
+
+[target.riscv32im-unknown-none-elf]
+rustflags = [
+    "-C", "link-arg=-Tdessen.ld",
+    "-C", "link-arg=--defsym=APP_MEM=65536",
+    "-C", "link-arg=--defsym=APP_STACK=8192",
+    # xpui reaches its host by name, not through a vtable, so an app links
+    # only the drawing it uses.
+    "--cfg", "xpui_static_host",
+    "-C", "link-arg=--icf=all",
+]

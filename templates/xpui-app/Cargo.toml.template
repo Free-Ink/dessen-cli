@@ -1,0 +1,32 @@
+[package]
+name = "tally"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "tally"
+path = "src/main.rs"
+test = false
+bench = false
+
+[features]
+# The test build: every xpui component reports what it is to the screen tests
+# (dsn_describe), so the scenarios' checks can name it. `dsn test` builds with
+# it; a release build leaves it off and carries none of it.
+inspect = ["xpui/inspect", "xpui-dessen/inspect"]
+
+[dependencies]
+xpui = { git = "https://github.com/XPUI-Framework/xpui-framework", branch = "main" }
+xpui-dessen = { git = "https://github.com/XPUI-Framework/xpui-backends", branch = "main" }
+dessen = { git = "https://github.com/Free-Ink/dessen", branch = "master", features = ["heap"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+panic = "abort"

@@ -1,0 +1,29 @@
+# Tally's screens: a walk for each, and checks that say in words what each one
+# shows. `dsn test` runs every walk at 480x800, 800x480 and 1448x1072 and
+# compares 480x800 with the goldens in golden/tally/ beside this file. The
+# format: docs/scenarios.md in the Dessen CLI repository.
+app = tally
+manifest = app.json
+standards = taps actions
+coverage = full
+
+walk root expect="taps" :
+check bar "Tally" is pushed=no detail=taps
+check button "Add One" is style=prominent
+check button "Reset" is style=bordered
+check button "Reset" left of button "Add One"
+check button "Reset" in one row with button "Add One"
+check text "0" above button "Add One"
+walk add expect="1 tap" : @"Add One"
+check bar "Tally" is detail="1 tap"
+check text "1" above button "Add One"
+check button "Reset" left of button "Add One"
+walk add-by-keys expect="1 tap" : n c
+check bar "Tally" is detail="1 tap"
+check button "Add One" is focused=yes
+check button "Reset" is focused=no
+walk reset expect="taps" : @"Add One" @"Add One" @Reset
+check bar "Tally" is detail=taps
+check text "0" above button "Reset"
+check button "Add One" is style=prominent
+walk leave : b

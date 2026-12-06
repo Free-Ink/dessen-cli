@@ -1,0 +1,22 @@
+# The app's screen tests on every push and pull request, with the Dessen CLI's
+# dessen-test action alone: it installs dsn, checks and builds the app (and
+# holds its release build to 64 KB), runs every walk in tests/*.scenarios, and
+# uploads the diff images as `screen-diffs` when a screen fails.
+name: test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Free-Ink/dessen-cli/actions/dessen-test@main

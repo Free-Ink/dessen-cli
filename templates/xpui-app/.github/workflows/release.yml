@@ -1,0 +1,38 @@
+# A tag v<version> (app.json's version): the app's checks and screen tests
+# with the dessen-test action, then a GitHub release with the card folder
+# (<app>-<tag>.zip, to unzip into /plugins/ on a reader's card). Its notes
+# are CHANGELOG.md's section for the tag, else the changes since the last tag
+# (`dsn changelog --release-notes`).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the tags and history dsn changelog reads
+      - name: The tag is the app's version
+        run: |
+          version=$(jq -r .version app.json)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, app.json $version" >&2; exit 1; }
+      - uses: Free-Ink/dessen-cli/actions/dessen-test@main
+      - name: The card folder
+        run: |
+          app=$(ls build/plugin)
+          (cd build/plugin && zip -qr "$GITHUB_WORKSPACE/$app-$GITHUB_REF_NAME.zip" "$app")
+          echo "APP_ZIP=$app-$GITHUB_REF_NAME.zip" >> "$GITHUB_ENV"
+      - run: dsn changelog --to "$GITHUB_REF_NAME" --release-notes > "$RUNNER_TEMP/notes.md"
+        env:
+          GH_TOKEN: ${{ github.token }} # to read who wrote the commits
+      - run: gh release create "$GITHUB_REF_NAME" "$APP_ZIP" --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+        env:
+          GH_TOKEN: ${{ github.token }}
