@@ -147,8 +147,11 @@ fn main() {
             &[(&vm, &vm_sources), (&runner, &runner_sources)],
         );
     }
-    vm.compile("dessen_vm");
+    // The runner before the interpreter it calls: each compile() tells rustc
+    // to link its library, in that order, and GNU ld (Linux on arm64) looks
+    // in a library only for what the ones before it still need.
     runner.compile("dessen_runner");
+    vm.compile("dessen_vm");
 }
 
 /// `compile_commands.json` at the root of a checkout: each source with the

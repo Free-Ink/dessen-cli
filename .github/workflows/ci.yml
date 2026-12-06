@@ -10,7 +10,15 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # The runners the release's Linux builds use (release.yml), so what would
+    # break a release breaks here first: Ubuntu 22.04's glibc is the oldest dsn
+    # supports, and on arm64 Rust links with GNU ld, which minds the order of
+    # the libraries (x86_64 links with rust-lld, which does not).
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -32,3 +40,4 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
       - run: shellcheck install.sh
+        if: matrix.os == 'ubuntu-22.04' # one is enough; the arm image may lack it
