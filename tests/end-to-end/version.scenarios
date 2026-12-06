@@ -1,0 +1,7 @@
+# dsn test end to end (scripts/end-to-end.sh): goldens record
+# the version that drew them. drawtest draws past the edges on purpose, so the
+# live checks are skipped.
+app = drawtest
+sizes = 480x800
+
+walk draws skip=screen,fit,text :

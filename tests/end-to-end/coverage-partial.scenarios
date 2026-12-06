@@ -1,0 +1,12 @@
+# dsn test end to end (scripts/end-to-end.sh): coverage = full fails on a reported thing no
+# check names. drawtest reports a button "Go", a rule and a text; only "Go" is
+# checked.
+# drawtest draws past the edges on purpose, so the live checks are skipped,
+# and 800x480 commits no golden.
+app = drawtest
+sizes = 800x480
+coverage = full
+
+walk draws skip=screen,fit,text :
+check button "Go" is style=prominent
+check "Go" is note="a b|c%"

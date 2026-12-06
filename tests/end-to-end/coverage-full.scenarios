@@ -1,0 +1,10 @@
+# dsn test end to end (scripts/end-to-end.sh): the same screen with every reported thing
+# named by a check passes. Its reported text "Hi" needs no check: words are
+# pinned by the goldens and expect=.
+app = drawtest
+sizes = 800x480
+coverage = full
+
+walk draws skip=screen,fit,text :
+check button "Go" is style=prominent
+check rule below button "Go"
