@@ -1,0 +1,167 @@
+//! Reading a session's trace: one line per draw call, `refresh` when a frame
+//! goes to the panel, `describe ...` for what the app reports it drew
+//! (`dsn_describe`), and `[...]` notes for how the app ended.
+
+mod cursor;
+pub mod described;
+pub mod ops;
+pub mod reading;
+
+/// A box on the screen, in pixels.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Rect {
+    pub left: i32,
+    pub top: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+impl Rect {
+    pub const fn new(left: i32, top: i32, width: i32, height: i32) -> Self {
+        Rect {
+            left,
+            top,
+            width,
+            height,
+        }
+    }
+}
+
+/// One draw call: its kind, its bounding box, and what else it said.
+#[derive(Clone, Debug, Default)]
+pub struct Op {
+    pub line: String,
+    pub kind: String,
+    pub text: String,
+    pub align: String,
+    pub rect: Rect,
+    pub ink: Rect,
+    pub has_ink: bool,
+    pub rotated: bool,
+    pub width: i32,
+    pub radius: i32,
+    pub color: i32,
+    pub font: i32,
+}
+
+impl Op {
+    /// Where the words land: the runtime's measure, else 8 px a character.
+    pub fn words(&self) -> Rect {
+        if self.has_ink {
+            return self.ink;
+        }
+        let characters = i32::try_from(self.text.len()).unwrap_or(i32::MAX);
+        let width = characters.saturating_mul(8).min(self.rect.width);
+        let left = self.rect.left
+            + match self.align.as_str() {
+                "right" => self.rect.width - width,
+                "center" => (self.rect.width - width) / 2,
+                _ => 0,
+            };
+        Rect::new(left, self.rect.top, width, self.rect.height)
+    }
+}
+
+/// A `dsn_describe` report: what the app says it drew where.
+#[derive(Clone, Debug, Default)]
+pub struct Described {
+    pub line: String,
+    pub kind: String,
+    pub label: String,
+    pub rect: Rect,
+    pub props: Vec<(String, String)>,
+}
+
+impl Described {
+    /// The value of one key, as the tests ask for it.
+    #[cfg(test)]
+    pub fn prop(&self, key: &str) -> Option<&str> {
+        self.props
+            .iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+/// What one refresh put on the panel.
+#[derive(Clone, Debug, Default)]
+pub struct Frame {
+    pub ops: Vec<Op>,
+    /// In the order reported; not draw calls, not in the goldens.
+    pub reports: Vec<Described>,
+}
+
+impl Frame {
+    /// A frame of these draw calls and no reports, as the tests write one.
+    #[cfg(test)]
+    pub fn new(ops: Vec<Op>) -> Self {
+        Frame {
+            ops,
+            reports: Vec::new(),
+        }
+    }
+
+    pub fn texts(&self) -> impl Iterator<Item = &Op> {
+        self.ops.iter().filter(|op| op.kind == "text")
+    }
+}
+
+/// What one run printed, read into frames, and its picture.
+#[derive(Clone, Debug)]
+pub struct Run {
+    pub frames: Vec<Frame>,
+    pub notes: Vec<String>,
+    /// Drawn and never refreshed.
+    pub pending: Vec<Op>,
+    pub pending_reports: Vec<Described>,
+    pub line_heights: [i32; 3],
+    pub code: i32,
+    pub err: String,
+    /// Empty: nothing refreshed.
+    pub png: Vec<u8>,
+}
+
+impl Default for Run {
+    fn default() -> Self {
+        Run {
+            frames: Vec::new(),
+            notes: Vec::new(),
+            pending: Vec::new(),
+            pending_reports: Vec::new(),
+            line_heights: [16; 3],
+            code: 0,
+            err: String::new(),
+            png: Vec::new(),
+        }
+    }
+}
+
+impl Run {
+    pub fn line_of(&self, font: i32) -> i32 {
+        usize::try_from(font)
+            .ok()
+            .and_then(|index| self.line_heights.get(index))
+            .copied()
+            .unwrap_or(self.line_heights[0])
+    }
+
+    /// How the run ended: its notes, a fault, an exit code, or waiting.
+    pub fn ending(&self) -> String {
+        if !self.notes.is_empty() {
+            return self.notes.join(" ");
+        }
+        if self.err.contains("FAULT") {
+            let last = self.err.trim_end();
+            let last = last.rsplit('\n').next().unwrap_or(last);
+            return format!("fault: {last}");
+        }
+        if self.code != 0 {
+            format!("exit {}", self.code)
+        } else {
+            "waiting".into()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

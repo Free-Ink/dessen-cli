@@ -1,0 +1,115 @@
+//! One walk's run of the app, on the dessen runtime compiled into dsn
+//! (`crate::runtime`): the same interpreter, FreeInk binding and renderer as
+//! dessen's desktop runner, in a fixed world (the clock, the time zone, the
+//! random numbers). This keeps the trace lines so far and where the app is.
+
+use std::path::PathBuf;
+
+use crate::runtime;
+use crate::runtime::answer::{Answer, State as RuntimeState};
+use crate::runtime::options::{NOW, Options, SEED};
+use crate::runtime::session::Session;
+
+/// How to start one run.
+#[derive(Clone, Debug, Default)]
+pub struct PlayConfig {
+    pub image: String,
+    pub width: i32,
+    pub height: i32,
+    /// touch, buttons or both.
+    pub board: String,
+    pub manifest: Option<String>,
+    pub fs_root: Option<PathBuf>,
+    pub net_root: Option<PathBuf>,
+}
+
+/// Where the app is after a step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    Waiting,
+    Ended,
+    /// It never started (a bad image or manifest, a board that cannot drive it).
+    Failed,
+}
+
+/// A running app.
+pub struct Player {
+    session: Session,
+    /// Every trace line so far.
+    pub lines: Vec<String>,
+    pub state: State,
+    /// The exit status the runner would give: the app's exit code, 101/102 on
+    /// a fault, 2 or 103 when it never started, 0 while it waits.
+    pub status: i32,
+    /// What the runner would print on stderr at the end: a fault, or why it never started.
+    pub err: String,
+}
+
+/// The runtime's version, which new goldens record: `0.1.0`.
+pub fn version() -> String {
+    runtime::version().to_string()
+}
+
+impl Player {
+    /// Starts the app and runs it until it waits for input.
+    pub fn start(config: &PlayConfig) -> Result<Player, String> {
+        let size = |value: i32| {
+            u16::try_from(value).map_err(|_| format!("{value} px is not a screen size"))
+        };
+        let mut options = Options::new(&config.image);
+        options.width = size(config.width)?;
+        options.height = size(config.height)?;
+        options.touch = config.board != "buttons";
+        options.buttons = config.board != "touch";
+        options.manifest = config.manifest.as_ref().map(PathBuf::from);
+        options.seed = SEED;
+        options.now = NOW;
+        options.fs_root.clone_from(&config.fs_root);
+        options.net_root.clone_from(&config.net_root);
+        let (session, answer) = Session::open(&options).map_err(|error| error.to_string())?;
+        let mut player = Player {
+            session,
+            lines: Vec::new(),
+            state: State::Waiting,
+            status: 0,
+            err: String::new(),
+        };
+        player.take(answer);
+        Ok(player)
+    }
+
+    /// Keeps what a step drew and where it left the app.
+    fn take(&mut self, answer: Answer) {
+        // A text with a new line in it is two lines of the trace, as the
+        // runner prints it.
+        for line in answer.lines {
+            self.lines.extend(line.split('\n').map(String::from));
+        }
+        if let Some(error) = answer.error {
+            self.err = error;
+        }
+        (self.state, self.status) = match answer.state {
+            RuntimeState::Waiting => (State::Waiting, 0),
+            RuntimeState::Ended(status) => (State::Ended, status),
+            RuntimeState::Failed(status) => (State::Failed, status),
+        };
+    }
+
+    /// Appends input (keys, taps, typed lines: the runner's event text) and
+    /// runs until the app waits again or ends.
+    pub fn events(&mut self, text: &str) {
+        if self.state == State::Failed {
+            return;
+        }
+        let answer = self.session.events(text);
+        self.take(answer);
+    }
+
+    /// The last refreshed frame as a PNG, empty when nothing was refreshed.
+    pub fn png(&self) -> Vec<u8> {
+        if self.state == State::Failed {
+            return Vec::new();
+        }
+        self.session.png().unwrap_or_default()
+    }
+}

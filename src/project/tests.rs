@@ -1,0 +1,37 @@
+use std::path::PathBuf;
+
+use anyhow::Result;
+
+use crate::project::Project;
+
+fn project(cargo: &str) -> Result<Project> {
+    Project::from_cargo(PathBuf::from("/apps/tally"), toml::from_str(cargo).unwrap())
+}
+
+#[test]
+fn the_binary_is_the_package_unless_cargo_names_one() {
+    let plain = project("[package]\nname = \"tally\"").unwrap();
+    assert_eq!(plain.binary, "tally");
+    assert_eq!(plain.manifest, PathBuf::from("/apps/tally/app.json"));
+    let named = project("[package]\nname = \"tally\"\n[[bin]]\nname = \"counter\"").unwrap();
+    assert_eq!(named.binary, "counter");
+    assert_eq!(
+        named.release_image(),
+        PathBuf::from("/apps/tally/build/counter.bin")
+    );
+}
+
+#[test]
+fn several_binaries_need_one_named_after_the_package() {
+    let cargo = "[package]\nname = \"tally\"\n[[bin]]\nname = \"one\"\n[[bin]]\nname = \"two\"";
+    let problem = project(cargo).err().unwrap();
+    assert!(problem.to_string().contains("which is the app?"));
+}
+
+#[test]
+fn metadata_can_name_the_manifest() {
+    let cargo =
+        "[package]\nname = \"nook\"\n[package.metadata.dessen]\nmanifest = \"../nook.json\"";
+    let named = project(cargo).unwrap();
+    assert_eq!(named.manifest, PathBuf::from("/apps/tally/../nook.json"));
+}

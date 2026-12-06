@@ -1,0 +1,132 @@
+//! `dsn run`: the app on a reader's own firmware, in eink-qemu: its
+//! command-line tool when it is installed, else its web page.
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use anyhow::{Context, Result, anyhow, bail};
+use clap::{Args, ValueEnum};
+
+use crate::commands::cargo_arguments::CargoArguments;
+use crate::commands::exit_code;
+use crate::compile::{CargoOptions, card_folder};
+use crate::emulator::{Board, Launch, desktop, web};
+use crate::project::{Project, manifest};
+use crate::settings::Settings;
+use crate::{compile, tools};
+
+#[derive(Args)]
+#[allow(clippy::struct_excessive_bools, reason = "each is a command-line flag")]
+pub struct Arguments {
+    /// The board to emulate (default: the settings' run.board)
+    #[arg(long, value_enum)]
+    board: Option<Board>,
+    /// The firmware: a build folder or a firmware .bin (default: the settings' firmware.<board>)
+    #[arg(long, value_name = "PATH")]
+    firmware: Option<PathBuf>,
+    /// The SD card image to start from; the run uses a copy (default: the settings' run.card, else a blank card)
+    #[arg(long, value_name = "IMAGE")]
+    card: Option<PathBuf>,
+    /// Only put the app on the card; open it from the firmware's Plugins menu
+    #[arg(long)]
+    no_open: bool,
+    /// No window: run the steps and keep what they saw (shots/, report.html)
+    #[arg(long)]
+    headless: bool,
+    /// Fast peripherals: quicker, but without the device's timing
+    #[arg(long)]
+    turbo: bool,
+    /// The eink-qemu command-line tool (default: the settings' emulator, eink-qemu on the PATH, or the macOS app)
+    #[arg(long, value_name = "PATH", conflicts_with = "web")]
+    emulator: Option<PathBuf>,
+    /// In eink-qemu's web page, served from this machine, even with eink-qemu installed
+    #[arg(long, conflicts_with = "headless")]
+    web: bool,
+    #[command(flatten)]
+    cargo: CargoArguments,
+    /// eink-qemu steps, such as ready press:confirm wait-screen shot:next (`eink-qemu steps` lists them)
+    #[arg(trailing_var_arg = true)]
+    steps: Vec<String>,
+}
+
+pub fn run(folder: &Path, arguments: Arguments) -> Result<ExitCode> {
+    let project = Project::find(folder)?;
+    let settings = Settings::load()?;
+    let board = pick_board(arguments.board, &settings)?;
+    let emulator = pick_emulator(&arguments, &settings)?;
+    let firmware = match arguments.firmware {
+        Some(firmware) => firmware,
+        None => firmware_of(board, &settings)?,
+    };
+    manifest::require_valid(&project)?;
+    let release = compile::release(&project, CargoOptions::from(&arguments.cargo))?;
+    let plugin = card_folder::stage(&project, &release)?;
+    let launch = Launch {
+        firmware,
+        board,
+        card: arguments.card.or(settings.run.card),
+        open_app: !arguments.no_open,
+        window: !arguments.headless,
+        turbo: arguments.turbo,
+        steps: arguments.steps,
+    };
+    let code = match emulator {
+        Some(program) => desktop::run(&project, &plugin, &launch, &program)?,
+        None => web::run(&project, &plugin, &launch)?,
+    };
+    Ok(exit_code(code))
+}
+
+/// The eink-qemu tool to run, or `None` for its web page: with --web, or
+/// when none is installed and nothing needs the tool (no --headless, no steps).
+fn pick_emulator(arguments: &Arguments, settings: &Settings) -> Result<Option<PathBuf>> {
+    let needs_tool = arguments.headless || !arguments.steps.is_empty();
+    if arguments.web {
+        if needs_tool {
+            bail!("eink-qemu's web page runs no steps: leave them out, or install eink-qemu");
+        }
+        return Ok(None);
+    }
+    match tools::emulator(arguments.emulator.as_deref(), settings) {
+        Ok(found) => Ok(Some(found.path)),
+        Err(problem) if !needs_tool && arguments.emulator.is_none() => {
+            println!("{problem:#}: using eink-qemu's web page");
+            Ok(None)
+        }
+        Err(problem) => Err(problem.context("--headless and steps need eink-qemu installed")),
+    }
+}
+
+/// The board named, else the settings' run.board, else the only board with
+/// firmware.
+fn pick_board(named: Option<Board>, settings: &Settings) -> Result<Board> {
+    if let Some(board) = named {
+        return Ok(board);
+    }
+    let name = match (
+        &settings.run.board,
+        settings.firmware.keys().collect::<Vec<_>>().as_slice(),
+    ) {
+        (Some(board), _) => board.clone(),
+        (None, [only]) => (*only).clone(),
+        (None, []) => bail!(
+            "which board? --board x3|x4|x4pro|picco, with its firmware: dsn config set firmware.x3 PATH"
+        ),
+        (None, _) => bail!("which board? --board, or dsn config set run.board NAME"),
+    };
+    Board::from_str(&name, true).map_err(|_| anyhow!("{name} is not a board"))
+}
+
+fn firmware_of(board: Board, settings: &Settings) -> Result<PathBuf> {
+    settings
+        .firmware
+        .get(board.name())
+        .cloned()
+        .with_context(|| {
+            format!(
+                "no firmware for {name}: --firmware PATH, or dsn config set firmware.{name} PATH \
+                 (a CrossPoint build with dessen apps)",
+                name = board.name()
+            )
+        })
+}

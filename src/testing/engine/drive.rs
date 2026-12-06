@@ -1,0 +1,133 @@
+//! Driving the app through a walk: its events, and the taps on what a screen shows.
+
+use std::collections::BTreeSet;
+
+use crate::testing::checks::Size;
+use crate::testing::engine::numbers::coordinate;
+use crate::testing::player::{PlayConfig, Player};
+use crate::testing::text::repr::{repr, repr_list};
+use crate::testing::trace::reading::read_run;
+use crate::testing::trace::{Frame, Rect, Run};
+
+pub(super) fn middle_of(rect: &Rect) -> (i32, i32) {
+    (rect.left + rect.width / 2, rect.top + rect.height / 2)
+}
+
+pub(super) fn find_label(frame: &Frame, label: &str) -> Result<(i32, i32), String> {
+    let mut shown = BTreeSet::new();
+    let mut hit = None;
+    for text in frame.texts() {
+        shown.insert(text.text.clone());
+        if text.text == label {
+            hit = Some(text); // the last drawn is on top
+        }
+    }
+    let Some(hit) = hit else {
+        let shown: Vec<String> = shown.into_iter().collect();
+        return Err(format!(
+            "no text {} on screen; it shows {}",
+            repr(label),
+            repr_list(&shown)
+        ));
+    };
+    Ok(middle_of(&hit.words()))
+}
+
+pub(super) fn find_back(frame: &Frame, bar: i32) -> Result<(i32, i32), String> {
+    let strokes: Vec<Rect> = frame
+        .ops
+        .iter()
+        .filter(|op| op.kind == "line" && op.width == 3 && op.rect.top < bar)
+        .take(3)
+        .map(|op| op.rect)
+        .collect();
+    if strokes.len() < 3 {
+        return Err("no back arrow (three 3 px strokes) in the bar".into());
+    }
+    let left = strokes.iter().map(|rect| rect.left).min().unwrap_or(0);
+    let top = strokes.iter().map(|rect| rect.top).min().unwrap_or(0);
+    let right = strokes
+        .iter()
+        .map(|rect| rect.left + rect.width)
+        .max()
+        .unwrap_or(0);
+    let bottom = strokes
+        .iter()
+        .map(|rect| rect.top + rect.height)
+        .max()
+        .unwrap_or(0);
+    Ok((i32::midpoint(left, right), i32::midpoint(top, bottom)))
+}
+
+pub(super) fn point_event(kind: char, horizontal: i32, vertical: i32) -> String {
+    format!("{kind}{horizontal},{vertical};")
+}
+
+/// What the player reported so far, read into a run.
+pub(super) fn snapshot_run(player: &Player, png: Vec<u8>) -> Result<Run, String> {
+    let mut run = read_run(&player.lines)?;
+    run.code = player.status;
+    run.err.clone_from(&player.err);
+    run.png = png;
+    Ok(run)
+}
+
+/// The tap a `@label` (or `@@label`, a long press) event lands as, found on
+/// the last frame the player refreshed.
+pub(super) fn tap_on_label(
+    player: &Player,
+    event: &str,
+    label: &str,
+    size: Size,
+) -> Result<String, String> {
+    let (long, label) = match label.strip_prefix('@') {
+        Some(rest) => (true, rest),
+        None => (false, label),
+    };
+    let screen = snapshot_run(player, Vec::new())?;
+    let Some(last) = screen.frames.last() else {
+        return Err(format!("{event}: nothing on screen yet"));
+    };
+    let (horizontal, vertical) = if label == "back" {
+        find_back(last, size.1 / 4)?
+    } else {
+        find_label(last, label)?
+    };
+    Ok(point_event(
+        if long { 'T' } else { 't' },
+        horizontal,
+        vertical,
+    ))
+}
+
+/// Runs the events in one player, resolving each tap on a label against the
+/// screen it lands on: the player runs the events before it and pauses, and
+/// the label is found on its last refreshed frame.
+pub(super) fn drive(config: &PlayConfig, events: &[String], size: Size) -> Result<Run, String> {
+    let mut player = Player::start(config)?;
+    let mut pending = String::new();
+    for event in events {
+        if let Some(label) = event.strip_prefix('@') {
+            if !pending.is_empty() {
+                player.events(&std::mem::take(&mut pending));
+            }
+            pending += &tap_on_label(&player, event, label, size)?;
+        } else if (event.starts_with('t') || event.starts_with('T')) && event.contains(',') {
+            let (horizontal, vertical) = event[1..].split_once(',').unwrap_or_default();
+            let kind = event.chars().next().unwrap_or('t');
+            pending += &point_event(
+                kind,
+                coordinate(horizontal, size.0),
+                coordinate(vertical, size.1),
+            );
+        } else if let Some(typed) = event.strip_prefix("type:") {
+            pending += typed;
+            pending.push('\n');
+        } else {
+            pending += event;
+        }
+    }
+    player.events(&pending);
+    let png = player.png();
+    snapshot_run(&player, png)
+}
