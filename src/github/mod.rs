@@ -3,9 +3,9 @@
 //! or `GITHUB_TOKEN`, when set, is sent to it: a private repository needs
 //! one, and it raises the hourly limit.
 
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 
 /// GitHub's API.
 pub const API: &str = "https://api.github.com";
@@ -66,6 +66,26 @@ impl Client {
             .call()
             .with_context(|| format!("cannot reach {url}"))?;
         let status = response.status().as_u16();
+        if matches!(status, 403 | 429) {
+            let header = |name: &str| {
+                response
+                    .headers()
+                    .get(name)
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_owned)
+            };
+            let now = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |since| since.as_secs());
+            if let Some(problem) = limit_reached(
+                header("x-ratelimit-remaining").as_deref(),
+                header("x-ratelimit-reset").as_deref(),
+                now,
+                self.has_token(),
+            ) {
+                bail!("{url}: {problem}");
+            }
+        }
         let body = response
             .body_mut()
             .with_config()
@@ -75,3 +95,36 @@ impl Client {
         Ok((status, body))
     }
 }
+
+/// What to say when GitHub refused a request because the hour's requests are
+/// used up: its `x-ratelimit-remaining` is 0. `reset` is when they come
+/// back, in seconds since 1970, as GitHub sends it; `now` is the time now.
+/// `None` for any other refusal.
+pub fn limit_reached(
+    remaining: Option<&str>,
+    reset: Option<&str>,
+    now: u64,
+    has_token: bool,
+) -> Option<String> {
+    if remaining.map(str::trim) != Some("0") {
+        return None;
+    }
+    let when = match reset.and_then(|reset| reset.trim().parse::<u64>().ok()) {
+        Some(reset) => match reset.saturating_sub(now).div_ceil(60) {
+            0 | 1 => "in a minute".to_string(),
+            minutes => format!("in {minutes} minutes"),
+        },
+        None => "within the hour".to_string(),
+    };
+    Some(if has_token {
+        format!("GitHub's hourly limit for this token is used up; it resets {when}")
+    } else {
+        format!(
+            "GitHub's hourly limit for requests without a token is used up; it resets {when}. \
+             A token raises it: GH_TOKEN=$(gh auth token) dsn …"
+        )
+    })
+}
+
+#[cfg(test)]
+mod tests;

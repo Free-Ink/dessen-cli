@@ -45,14 +45,13 @@ app builds with (its version and the `riscv32im-unknown-none-elf` target) is
 installed by rustup from the app's own `rust-toolchain.toml` the first time
 it builds. Nothing to clone.
 
-While the repository is private, the curl line cannot download anything:
-GitHub's download links take no token. Until it is public, install with `gh`
-and update with a token:
+`dsn check-update` and `dsn self-update` ask GitHub's API, which answers 60
+requests an hour from one address without a token. Where an address is
+shared (an office, a CI runner) and the hour's requests are used up, dsn says
+so; a token raises the limit:
 
 ```sh
-gh release download --repo Free-Ink/dessen-cli --pattern 'dsn-aarch64-apple-darwin.tar.gz' -O - |
-  tar -xz -C ~/.local/bin dsn            # x86_64-apple-darwin, x86_64- or aarch64-unknown-linux-gnu
-GH_TOKEN=$(gh auth token) dsn self-update   # check-update and self-update read GH_TOKEN or GITHUB_TOKEN
+GH_TOKEN=$(gh auth token) dsn self-update   # or GITHUB_TOKEN
 ```
 
 ## dsn

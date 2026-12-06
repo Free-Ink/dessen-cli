@@ -342,7 +342,8 @@ other:
 
 The accounts come from GitHub's API when `origin` is on github.com: one
 request (read only) for the release's commits. `GH_TOKEN` or `GITHUB_TOKEN`
-is sent with it when set, as a private repository needs. An email address
+is sent with it when set: a private repository needs one, and it raises
+GitHub's hourly limit for requests. An email address
 GitHub hides (`123+someone@users.noreply.github.com`) names the account
 without asking. If GitHub cannot answer (offline, or commits not pushed),
 dsn says so and thanks by name. `--offline` never asks.
@@ -373,9 +374,10 @@ then does four things:
 4. It renames it over this dsn.
 
 A failed step changes nothing. `--force` installs the latest release even if
-it is not newer. dsn needs to be able to write in its own folder. While the
-repository is private, both commands need a token that can read it, in
-`GH_TOKEN` or `GITHUB_TOKEN`.
+it is not newer. dsn needs to be able to write in its own folder. Without a
+token, GitHub answers 60 requests an hour from one address; when they are
+used up, both commands say so and when they come back. A token in
+`GH_TOKEN` or `GITHUB_TOKEN` raises the limit.
 
 ## dsn doctor
 
