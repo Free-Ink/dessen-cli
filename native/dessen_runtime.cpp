@@ -1,7 +1,8 @@
 // The C interface of dessen_runtime.h over dessen::Session, configured for the
 // screen tests: every argument of every draw call, the trace kept rather than
 // printed, and, with pictures, FreeInk's framebuffer.
-// The paint and measure follow the runner's DESSEN_PAINT (host/main.cpp).
+// The paint and measure follow the runner's DESSEN_PAINT (host/main.cpp); the
+// repaint is dsn's own, for a peak per step.
 #include "dessen_runtime.h"
 
 #include <cstdlib>
@@ -11,6 +12,7 @@
 #include <memory>
 #include <new>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Session.h"
@@ -20,8 +22,35 @@ namespace {
 
 // The byte the runner paints with (host/main.cpp).
 constexpr uint8_t kPaint = 0xa5;
+// The stack pointer: x2.
+constexpr int kStackPointer = 2;
+// A free block's node in dessen's heap: its size, then the next free block.
+constexpr uint32_t kNode = 8;
 
 const char* orEmpty(const char* text) { return text ? text : ""; }
+
+uint32_t word(const uint8_t* memory, uint32_t address) {
+  return memory[address] | memory[address + 1] << 8 | memory[address + 2] << 16 |
+         static_cast<uint32_t>(memory[address + 3]) << 24;
+}
+
+// Paints the free blocks of the heap arena [start, start + length), past each
+// block's node; the list's head is the word at start + length. False, and
+// nothing painted, when the list is not one dessen's heap keeps: blocks in
+// address order, inside the arena, whole nodes.
+bool repaintFreeBlocks(uint8_t* memory, uint32_t start, uint32_t length) {
+  const uint32_t end = start + length;
+  std::vector<std::pair<uint32_t, uint32_t>> blocks;
+  uint32_t floor = start;
+  for (uint32_t block = word(memory, end); block != 0; block = word(memory, block + 4)) {
+    const uint32_t size = word(memory, block);
+    if (block < floor || block % kNode || size < kNode || size % kNode || size > end - block) return false;
+    blocks.emplace_back(block, size);
+    floor = block + size;
+  }
+  for (const auto& [block, size] : blocks) memset(memory + block + kNode, kPaint, size - kNode);
+  return true;
+}
 
 }  // namespace
 
@@ -89,6 +118,25 @@ int dessen_measure(dessen_session* session, uint32_t* heap, uint32_t* stack, uin
   *stack = top - stackLow;
   *freeBytes = stackLow - session->stackStart;
   return 0;
+}
+
+int dessen_repaint(dessen_session* session) {
+  if (!session || !session->painted) return -1;
+  uint8_t* memory = session->session->memory();
+  const auto& vm = session->session->host().vm();
+  const uint32_t top = vm.mem_size;
+  const uint32_t stackPointer = vm.x[kStackPointer];
+  if (session->stackStart < stackPointer && stackPointer <= top)
+    memset(memory + session->stackStart, kPaint, stackPointer - session->stackStart);
+  const uint32_t start = session->heapStart, length = session->heapLength;
+  // The state's 16 bytes after the arena, and the arena whole node units.
+  if (length == 0) return 0;
+  if (length % kNode || start % kNode || length + 16 > top - start) return 1;
+  return repaintFreeBlocks(memory, start, length) ? 0 : 1;
+}
+
+uint64_t dessen_instructions(const dessen_session* session) {
+  return session && !session->startCode ? session->session->host().vm().icount : 0;
 }
 
 int dessen_run(dessen_session* session) {

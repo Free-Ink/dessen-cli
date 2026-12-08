@@ -132,6 +132,11 @@ fn the_edges_touching_counts_overlapping_does_not_aligned_allows_1_px() {
             ("\"Wide\" in one column with \"Dot\"", false),
             ("\"Dune\" aligned bottom with \"Tall\"", false),
             ("\"Dune\" aligned top with \"Tall\"", true),
+            ("\"Tall\" at least as tall as \"Dune\"", true),
+            ("\"Dune\" at least as tall as \"Under\"", true),
+            ("\"Moved\" at least as tall as \"Dune\"", false),
+            ("\"Dune\" at least as wide as \"Under\"", true),
+            ("\"Tall\" at least as wide as \"Dune\"", false),
         ],
     );
 }

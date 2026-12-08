@@ -9,6 +9,7 @@ mod listing;
 mod live;
 mod numbers;
 pub mod options;
+pub mod steps;
 mod trace_text;
 mod walks;
 

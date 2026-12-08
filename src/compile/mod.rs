@@ -55,6 +55,19 @@ pub fn test(project: &Project, options: CargoOptions) -> Result<Built> {
     cut_image(&project.test_elf(), project.test_image())
 }
 
+/// The release build again with debug information (`debuginfo=limited`),
+/// into `build/attribution/`, for `dsn report --by`: debug information
+/// leaves the code as it is, so its DWARF says where each byte of the
+/// release build's code came from. Gives its ELF.
+pub fn attribution(project: &Project, options: CargoOptions) -> Result<PathBuf> {
+    let mut cargo = cargo_build(project, "attribution", options);
+    cargo
+        .env("CARGO_PROFILE_RELEASE_DEBUG", "limited")
+        .env("CARGO_PROFILE_RELEASE_STRIP", "none");
+    tools::run(&mut cargo).context("the build with debug info failed")?;
+    Ok(project.attribution_elf())
+}
+
 fn cargo_build(project: &Project, build: &str, options: CargoOptions) -> Command {
     // cargo through rustup, which picks the app's rust-toolchain.toml.
     let mut cargo = Command::new("cargo");

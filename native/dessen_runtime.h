@@ -56,6 +56,15 @@ int dessen_paint(dessen_session* session, uint32_t heap_start, uint32_t heap_len
 // How far the app wrote into the painted areas (the runner's MEASURE line).
 // 0, or -1 when nothing was painted.
 int dessen_measure(dessen_session* session, uint32_t* heap, uint32_t* stack, uint32_t* free_bytes);
+// Paints again what the app is not using now, so the next dessen_measure says
+// how far the app wrote since this call: the stack below its stack pointer,
+// and the heap's free blocks past their node. The free list is read from the
+// 16 bytes after the painted arena, where dessen's `Heap` (sdk/rust/src/heap.rs,
+// repr(C)) keeps its head. 0; 1 when the free list could not be read (only
+// the stack was painted again); -1 when nothing was painted.
+int dessen_repaint(dessen_session* session);
+// The instructions the app has run since the session opened.
+uint64_t dessen_instructions(const dessen_session* session);
 
 // Runs until the app waits for an event it does not have, or ends. Nothing
 // when the session failed to start. 0, or -1 when the run threw.

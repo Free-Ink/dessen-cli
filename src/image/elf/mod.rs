@@ -118,6 +118,11 @@ impl Elf {
         })
     }
 
+    /// The whole file, as read.
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
     pub fn section(&self, name: &str) -> Option<&Section> {
         self.sections.iter().find(|section| section.name == name)
     }

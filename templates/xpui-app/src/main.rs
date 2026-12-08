@@ -11,10 +11,10 @@ mod screen;
 
 use xpui::App;
 
-// Heap and stack for the VM, measured with room to spare: `dsn report --peaks`
-// measures what the app really uses.
-dessen::heap!(2048);
-dessen::stack!(4096);
+// Heap and stack for the VM, about 30 % over what the walks use at most:
+// `dsn test --peaks` measures it, and `dsn check` fails under 10 % over.
+dessen::heap!(800);
+dessen::stack!(2816);
 
 fn app() -> App {
     App::new(screen::Tally::default())

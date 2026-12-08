@@ -17,7 +17,7 @@ screen tests. Made with `dsn new`, from the
 | `.github/workflows/test.yml` | CI: the Dessen CLI's `dessen-test` action checks, builds and tests the app. |
 | `.github/workflows/release.yml` | A tag `v<version>`: tested, then released on GitHub with the card folder and the changelog. |
 | `CHANGELOG.md` | What changed in each release, written by `dsn changelog --write`. |
-| `rust-toolchain.toml`, `.cargo/config.toml` | The compiler, and how a dessen image is linked (RV32IM, 64 KB). |
+| `rust-toolchain.toml`, `.cargo/config.toml` | The compiler, and how a dessen image is linked (RV32IM, 64 KB; an app asks for 61,440 B at most). |
 
 ## Working on it
 
@@ -29,6 +29,8 @@ dsn check     # is everything in place: Cargo.toml, app.json, the tests
 dsn test      # the screen tests, on the dessen runtime built into dsn
 dsn build     # build/plugin/tally/: copy it into /plugins/ on the card
 dsn report    # what the app costs: card, memory, boards, largest code
+dsn test --peaks         # the heap and stack each step of each walk uses
+dsn report --by crate    # where the code comes from
 dsn run       # on a reader's firmware, in the eink-qemu emulator
 ```
 
@@ -41,6 +43,17 @@ Give every screen a walk, and every walk checks
 (`check button "New" is style=prominent`, `check "Hyperion" below "Dune"`).
 The format is the Dessen CLI's `docs/scenarios.md`. Writing a dessen app, the
 screen standards and the API are in dessen's `docs/writing-apps.md`.
+
+## Memory
+
+An app may ask for 61,440 B at most, on every board. `Cargo.toml`'s
+`[package.metadata.dessen.budget]` is what Tally uses, and `dsn check` (and
+CI) fails when one of its numbers grows past it plus its `slack`, or when
+`dessen::heap!` or `dessen::stack!` in `src/main.rs` leaves less than 10 %
+over what the walks use. When growth is meant, `dsn report --update-budget`
+writes the new numbers: commit them with the change. Before a change,
+`dsn report --by crate --json > base.json`; after it,
+`dsn report --against base.json` says what moved.
 
 The app declares the standards `taps actions`. Its bar is xpui's
 `NavigationScreen` bar; dessen's `bar` standard (8 px from the top, one line

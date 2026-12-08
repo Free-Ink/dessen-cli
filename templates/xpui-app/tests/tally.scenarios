@@ -14,16 +14,20 @@ check button "Reset" is style=bordered
 check button "Reset" left of button "Add One"
 check button "Reset" in one row with button "Add One"
 check text "0" above button "Add One"
+check rule below bar "Tally"
 walk add expect="1 tap" : @"Add One"
 check bar "Tally" is detail="1 tap"
 check text "1" above button "Add One"
 check button "Reset" left of button "Add One"
+check rule below bar "Tally"
 walk add-by-keys expect="1 tap" : n c
 check bar "Tally" is detail="1 tap"
 check button "Add One" is focused=yes
 check button "Reset" is focused=no
+check rule below bar "Tally"
 walk reset expect="taps" : @"Add One" @"Add One" @Reset
 check bar "Tally" is detail=taps
 check text "0" above button "Reset"
 check button "Add One" is style=prominent
+check rule below bar "Tally"
 walk leave : b

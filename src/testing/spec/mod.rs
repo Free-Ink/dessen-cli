@@ -8,7 +8,7 @@
 //! sizes = 480x800 800x480 1448x1072   default sizes
 //! standards = bar taps actions        the standards checked
 //! coverage = full                     every reported thing must be named by a check
-//! walk help [board=touch] [fs=readstats] [pushed] [skip=fit] [expect="How to"] : @? @back
+//! walk help [board=touch] [fs=fixtures/log] [net=fixtures/server] [pushed] [skip=fit] [expect="How to"] : @? @back
 //! check "How to Play" below "Rules"
 //! ```
 
@@ -26,7 +26,11 @@ pub mod lines;
 pub struct Walk {
     pub name: String,
     pub board: String,
+    /// The storage: folders beside the scenario file, comma-separated, or
+    /// `empty`; empty for none (`crate::testing::fixtures`).
     pub fs: String,
+    /// The network fixtures: a folder beside the scenario file; empty for none.
+    pub net: String,
     pub expect: String,
     pub pushed: bool,
     pub sizes: Vec<String>,

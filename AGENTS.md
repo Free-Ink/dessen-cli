@@ -16,11 +16,14 @@ src/cli.rs               the command line: global --app, one variant per command
 src/commands/            one module per command, each with its own Arguments:
                          new, check, build, report, test, run, doctor, config
 src/project/             the app: Cargo.toml, manifest, tests, build paths
-  project/check/         dsn check: cargo, toolchain, linking, menu entry, source, screens
+  project/check/         dsn check: cargo, toolchain, linking, menu entry, source, screens, budget
   project/manifest/      app.json and its rules; store.rs: id, version, authors…; icon.rs
 src/compile/             cargo builds; card_folder.rs: build/plugin/<app>/
 src/image/               the ELF reader, objcopy -O binary, the image header
 src/report/              footprint, boards, numbers, the text report; peaks.rs runs the app
+  attribution/           --by: DWARF inline chains to crates, files, types; .rodata kinds
+  budget/                [package.metadata.dessen.budget]: read, written, judged
+  diff/                  --against: what moved since a saved report
 src/runtime/             the dessen runtime, compiled in (build.rs, native/)
   ffi.rs                 the C interface: the only `unsafe` in the crate
   session/               one app run: events, pictures, peaks
@@ -32,7 +35,8 @@ src/testing/             the screen tests
   spec/                  scenario files; lines.rs: one line's parsing
   goldens/               goldens; saving.rs: when one may change
   pictures/              1-bit PNGs, comparison with a tolerance, diff pictures
-  engine/                walks, live checks, comparison, reports
+  engine/                walks, live checks, comparison, reports; steps.rs: one step at a time
+  peaks/                 dsn test --peaks: per step and per screen, named by the bar
   request.rs             what `dsn test` asks for; page/: build/screens.html
 src/emulator/            dsn run
   desktop.rs             eink-qemu's command-line tool

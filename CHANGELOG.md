@@ -4,6 +4,30 @@ What changed in each release of dsn, newest first. `dsn changelog --write`
 adds a release's section from the git history, to edit as you like. A tag's
 GitHub release takes its section as its notes.
 
+## Unreleased
+
+- Every board holds an app to 61,440 B, 64 KB less a 4 KB buffer: `dsn check`
+  fails an image that asks for more, and an `APP_MEM` over 64 KB, and
+  `dsn report` says so. There is no asking for more.
+- `dsn report --by crate,file,type`: where the code comes from, from a side
+  build with line tables (`build/attribution/`), each instruction charged to
+  the innermost frame outside `core` and `alloc`; by crate, source folder,
+  file and type (with copies and drop glue), and `.rodata` by kind (vtables,
+  jump tables, strings, named data). `--json` adds `attribution`.
+- `dsn test --peaks`: the heap, stack and instructions of every step of
+  every walk, on the release image, each step on its own; the most per
+  screen (named by its bar) and overall. `--json` too.
+- A memory budget in Cargo.toml, `[package.metadata.dessen.budget]` (`asks`,
+  `code`, `heap_peak`, `stack_peak`, `slack`): `dsn check` fails when one
+  grows past it plus the slack, and when `dessen::heap!` or `dessen::stack!`
+  leaves less than 10 % over the walks' peaks (more than 50 % is a warning).
+  `dsn report --update-budget` writes it; `dsn check --budget` checks only
+  the image and the budget, and the dessen-test action runs it. The template
+  has one.
+- `dsn report --against REPORT.json [--fail-on-growth N]`: what moved since a
+  saved `--json` report, by section, crate, source folder and largest
+  function.
+
 ## v0.1.0
 
 The first release of dsn, the Dessen CLI: one tool to make, check, build,

@@ -1,8 +1,8 @@
 //! Each walk of a scenario file at each size: run, checked, compared, reported.
 
 use std::io::Write;
+use std::path::Path;
 
-use crate::runtime::options::NOW;
 use crate::testing::checks::Size;
 use crate::testing::engine::drive::drive;
 use crate::testing::engine::files::{TempDir, join, write_file};
@@ -162,8 +162,8 @@ pub(super) fn check_walk(
     outcome
 }
 
-/// Runs a walk at a size, and a second time to see it draws the same (not
-/// with --standards, nor on storage the app may change).
+/// Runs a walk at a size, and a second time, on a fresh copy of its storage,
+/// to see it draws the same (not with --standards).
 pub(super) fn walk_runs(
     options: &Options,
     spec: &Spec,
@@ -180,13 +180,16 @@ pub(super) fn walk_runs(
         ..PlayConfig::default()
     };
     let scratch = TempDir::new().map_err(|error| format!("a temporary folder: {error}"))?;
-    (config.fs_root, config.net_root) = storage(&walk.fs, scratch.path(), NOW)
-        .map_err(|error| format!("fs={}: {error}", walk.fs))?;
+    let base = Path::new(&spec.path).parent().unwrap_or(Path::new("."));
+    (config.fs_root, config.net_root) =
+        storage(&walk.fs, &walk.net, base, &scratch.path().join("first"))?;
     let result = drive(&config, &walk.events, size)?;
-    let again = if walk.fs.is_empty() && !options.standards {
-        Some(drive(&config, &walk.events, size)?)
-    } else {
+    let again = if options.standards {
         None
+    } else {
+        (config.fs_root, config.net_root) =
+            storage(&walk.fs, &walk.net, base, &scratch.path().join("again"))?;
+        Some(drive(&config, &walk.events, size)?)
     };
     Ok((result, again))
 }

@@ -46,7 +46,7 @@ pub(super) fn comparison(
     format!("{value}{}{other}", if below { if_below } else { otherwise })
 }
 
-pub const RELATIONS: [Relation; 12] = [
+pub const RELATIONS: [Relation; 14] = [
     Relation {
         words: "below",
         holds: |subject, object| subject.top >= bottom(object),
@@ -158,6 +158,17 @@ pub const RELATIONS: [Relation; 12] = [
         why: |subject, object| {
             format!("bottom edges at {} and {}", bottom(subject), bottom(object))
         },
+    },
+    // At least as large, for a tap target against the bar.
+    Relation {
+        words: "at least as tall as",
+        holds: |subject, object| subject.height >= object.height,
+        why: |subject, object| format!("{} px and {} px tall", subject.height, object.height),
+    },
+    Relation {
+        words: "at least as wide as",
+        holds: |subject, object| subject.width >= object.width,
+        why: |subject, object| format!("{} px and {} px wide", subject.width, object.width),
     },
     Relation {
         words: "centered with",

@@ -2,7 +2,9 @@
 # installed. Builds dsn from this repository, with the dessen runtime (the VM,
 # the FreeInk binding, and FreeInk's renderer and fonts) compiled in, then
 # runs `dsn check`, `dsn build --test` (the release build, held to the app's
-# memory, and the test build) and `dsn test`. The job's summary gets
+# memory, and the test build), `dsn test`, and `dsn check --budget` (the
+# 61,440 B ceiling, the app's budget and its heap and stack against the
+# walks' peaks). The job's summary gets
 # `dsn report`; when a screen fails, the diff images are uploaded as the
 # `screen-diffs` artifact.
 #
@@ -44,6 +46,11 @@ runs:
     - name: dsn test
       shell: bash
       run: dsn test --no-build --app "$DSN_APP"
+      env:
+        DSN_APP: ${{ inputs.app }}
+    - name: dsn check --budget
+      shell: bash
+      run: dsn check --budget --app "$DSN_APP"
       env:
         DSN_APP: ${{ inputs.app }}
     - name: dsn report

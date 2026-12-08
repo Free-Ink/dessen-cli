@@ -68,6 +68,10 @@ anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 png = "0.18"
 rustc-demangle = "0.1.28"
+# `dsn report --by`: which crate, file and type each byte of code came from,
+# read from the DWARF of a side build (its inline chains).
+addr2line = { version = "0.27.1", default-features = false, features = ["std"] }
+object = { version = "0.41.1", default-features = false, features = ["read_core", "elf", "std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 # preserve_order keeps a card's own settings.json in the order it was written.
 serde_json = { version = "1.0.154", features = ["preserve_order"] }

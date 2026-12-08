@@ -13,8 +13,8 @@ the walk has reached when the tap comes. At every size:
 - every frame keeps the [rules every screen keeps](#rules-every-screen-keeps-and-the-screen-standards);
 - the screen it ends on meets the app's standards and its [checks](#checks-what-is-where).
 
-A walk with no storage runs twice, and must draw the same picture both times
-(standard 9).
+Every walk runs twice, the second time on a fresh copy of its storage, and
+must draw the same picture both times (standard 9).
 
 ## An app's folder
 
@@ -106,14 +106,15 @@ check "How to Play" below "Rules"
 | `T240,400` | A long press |
 | `@Label` / `@"Two Words"` | A tap on the words of the text that reads that, on the screen as it is then |
 | `@@Label` | A long press on it |
-| `@back` | A tap on the back arrow |
+| `@back` | A tap on the back arrow: three 3 px strokes in the bar, or else the leading square of a reported `button` with `role=back` (an xpui bar's arrow and title) |
 | `type:secret` | An answer to a text prompt |
 
 | Walk option | Meaning |
 | --- | --- |
 | `expect="text"` | Text the final screen must show. A walk that missed its target fails as "did not reach its screen", not as a changed picture. Give it to every walk with a pixel tap. |
 | `board=touch\|buttons\|both` | The board's input. |
-| `fs=empty\|readstats\|sync` | A storage root: empty; a reading-session log (`src/fixtures.rs`); or a CrossPoint Sync account with its server's fixtures. |
+| `fs=<folder>` | The storage root: a copy of this folder, named relative to the scenario file (`fs=fixtures/full-shelf`), made fresh for each run, so the app never writes to your tests. Several folders, `fs=a,b`, are copied one over the other. `fs=empty` is an empty storage root; without `fs=` the app has no storage. |
+| `net=<folder>` | The network fixtures, a folder named the same way: a request for `https://example.test/api/x` reads `<folder>/example.test/api/x`, and an optional `x.status` gives its HTTP status (dessen's `DESSEN_NET_ROOT`). The characters a Windows file name cannot hold (`\ : * ? " < > \|` and control characters) are `%XX` in the file's name, so fixtures check out anywhere: `https://example.test/list?page=2` reads `example.test/list%3Fpage=2`. |
 | `sizes=480x800,...` | Run at these sizes only. |
 | `pushed` | The screen is pushed, so it needs a back arrow. |
 | `skip=fit,bar` | Checks not run on this walk; say why in a comment. |
@@ -122,6 +123,35 @@ Prefer `@Label` taps to coordinates: they find their target wherever it is
 drawn, so the walk reaches the same screen after the layout changes. Where
 nothing labelled is there (a sudoku cell, a die's result), use pixels, one
 walk per size, with `expect=`.
+
+### Test data
+
+An app's test data lives in its own tests, as folders a walk points at; dsn
+and dessen know no app's data. The storage folder also holds what the
+firmware would hand the app on a device, read by dessen's desktop services by
+one rule, the same for every app: files under `.dessen/` in the storage root.
+`.dessen/shelf.tsv` is the shelf (`dsn_recents`, `dsn_recent_shelf`,
+`dsn_book_progress`), a book a line:
+
+```
+/books/dune.epub	Dune	Frank Herbert	37
+/books/neuromancer.epub	Neuromancer	William Gibson	-1
+```
+
+Path, title, author and progress, separated by tabs: a path of 1 to 511 bytes
+from `/`, a title and an author of up to 255 bytes, a progress of 0 to 100
+for a book opened (the recent books, first, in the file's order) or -1 for
+one only added. A blank line is an entry the firmware could not read; an
+empty file, an empty shelf. A line that breaks these rules fails the walk,
+naming the file and line. Without the file (or without `fs=`) the runner's
+own shelf stays: Dune and Hyperion opened, Neuromancer added. dessen's
+`docs/writing-apps.md` ("Test data") is the reference.
+
+```
+walk empty fs=fixtures/empty-shelf expect="No Recent Books" :
+walk sign-in fs=fixtures/account net=fixtures/server : c type:secret
+walk no-books fs=fixtures/log,fixtures/empty-shelf :
+```
 
 ## The command line
 
@@ -222,6 +252,7 @@ a walk's reports with its draw calls (`describe ...` lines).
 | `in one row with` / `in one column with` | each one's middle lies within the other's height / width |
 | `aligned left with` / `aligned right with` / `aligned top with` / `aligned bottom with` | those edges within 1 px |
 | `centered with` | the horizontal middles within 1 px |
+| `at least as tall as` / `at least as wide as` | its height / width at or over the other's: a key against the bar |
 
 Keep a check to what is true at every size the walk runs at, or give the walk
 `sizes=`.
@@ -259,6 +290,11 @@ The action does three things:
   and its test build (the `inspect` feature, 128 KB allowed on the desktop),
   with the app's own `rust-toolchain.toml`. Then `dsn test` runs every walk
   in `tests/*.scenarios`.
+- **Holds it to its memory:** `dsn check --budget` fails when the release
+  build asks for more than 61,440 B, the ceiling of every board, when a
+  number in the app's [budget](dsn.md#the-budget) grows past it plus its
+  slack, or when `dessen::heap!` or `dessen::stack!` leaves less than 10 %
+  over the walks' peaks.
 - **Reports:** `dsn report` goes into the job's summary.
 
 Its inputs are `dessen`, `app` (the app's folder, `.` by default) and

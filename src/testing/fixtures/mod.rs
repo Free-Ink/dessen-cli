@@ -1,102 +1,73 @@
-//! The storage (and network) a walk's `fs=` gives an app.
+//! The storage and network a walk gives an app: folders in the app's own
+//! tests, named relative to its scenario file. dsn knows no app's data.
 //!
-//! - `empty`: a storage root with nothing in it.
-//! - `readstats`: a reading-session log, dated relative to the fixed clock.
-//!   Expected by the readstats app: Today 30m, Last 7 days 45m, Streak 2 days,
-//!   Total 5h 45m over 32 sessions.
-//! - `sync`: `KOReader` sync settings, and the same log served by a fake sync
-//!   server (the runtime's network fixtures).
-//!
-//! The runtime runs every walk in UTC, so the log's zone offset is 0.
+//! - `fs=<folder>[,<folder>...]`: the storage root, a copy of the folders
+//!   (each one's files over the ones before), so a run never writes to the
+//!   tests. What the firmware would give the app, the shelf, the runtime
+//!   reads from it too: `.dessen/shelf.tsv` (dessen's `docs/writing-apps.md`,
+//!   "Test data"). `fs=empty`: an empty storage root.
+//! - `net=<folder>`: the network fixtures, `<host>/<path>` files, read where
+//!   they are (the runtime only reads them).
 
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-fn json(text: &str) -> String {
-    let mut out = String::from("\"");
-    for character in text.chars() {
-        if character == '"' || character == '\\' {
-            out.push('\\');
+/// Copies the files and folders under `from` into `to`, replacing files of
+/// the same name; anything else (a link) is refused, as the runtime would.
+fn copy_folder(from: &Path, to: &Path) -> io::Result<()> {
+    fs::create_dir_all(to)?;
+    for entry in fs::read_dir(from)? {
+        let entry = entry?;
+        let kind = entry.file_type()?;
+        let target = to.join(entry.file_name());
+        if kind.is_dir() {
+            copy_folder(&entry.path(), &target)?;
+        } else if kind.is_file() {
+            fs::copy(entry.path(), &target)?;
+        } else {
+            return Err(io::Error::other(format!(
+                "{}: not a file or a folder",
+                entry.path().display()
+            )));
         }
-        out.push(character);
     }
-    out.push('"');
-    out
+    Ok(())
 }
 
-fn readstats_log(now: i64) -> String {
-    let dune = "d".repeat(32);
-    let hand = "a".repeat(32);
-    let session = |doc: &str, title: &str, days_ago: i64, secs: i32| {
-        format!(
-            "{{\"doc\":{},\"start\":{},\"secs\":{secs},\"tz\":0,\"from\":1000,\"to\":1500,\"title\":{},\"path\":\"/books/x.epub\"}}",
-            json(doc),
-            now - days_ago * 86400,
-            json(title)
-        )
-    };
-    let mut log = String::new();
-    for days_ago in (10..=39).rev() {
-        log += &session(&dune, "Dune", days_ago, 600); // 30 older: several read chunks
-        log.push('\n');
-    }
-    log += "not json\n";
-    log += &"x".repeat(3000); // longer than the app's buffer
-    log.push('\n');
-    log += &session(&hand, "The \"Left\" Hand", 1, 900); // escaped quotes in the title
-    log.push('\n');
-    log += &session(&dune, "Dune", 0, 1800);
-    log.push('\n');
-    log += &session(&dune, "Dune", -3, 5000); // dated in the future: ignored
-    log.push('\n');
-    log += &session(&dune, "Dune", 0, 9999); // unfinished last line: ignored
-    log
-}
-
-/// Writes `<root>/.crosspoint/reading_sessions.jsonl`.
-pub fn write_readstats_log(root: &Path, now: i64) -> io::Result<()> {
-    fs::create_dir_all(root.join(".crosspoint"))?;
-    fs::write(
-        root.join(".crosspoint/reading_sessions.jsonl"),
-        readstats_log(now),
-    )
-}
-
-/// The storage and network roots `fs=<kind>` gives an app, built under `scratch`.
+/// The storage and network roots a walk's `fs=` and `net=` give an app: the
+/// folders under `base` (the scenario file's folder), the storage copied into
+/// `scratch/fs`. `None` for an option not given.
 pub fn storage(
-    kind: &str,
+    fs_folders: &str,
+    net_folder: &str,
+    base: &Path,
     scratch: &Path,
-    now: i64,
-) -> io::Result<(Option<PathBuf>, Option<PathBuf>)> {
-    if kind.is_empty() {
-        return Ok((None, None));
+) -> Result<(Option<PathBuf>, Option<PathBuf>), String> {
+    let folder = |option: &str, name: &str| {
+        let path = base.join(name);
+        if path.is_dir() {
+            Ok(path)
+        } else {
+            Err(format!("{option}={name}: no folder {}", path.display()))
+        }
+    };
+    let net = if net_folder.is_empty() {
+        None
+    } else {
+        Some(folder("net", net_folder)?)
+    };
+    if fs_folders.is_empty() {
+        return Ok((None, net));
     }
     let root = scratch.join("fs");
-    fs::create_dir_all(&root)?;
-    if kind == "readstats" {
-        write_readstats_log(&root, now)?;
+    fs::create_dir_all(&root).map_err(|error| format!("fs={fs_folders}: {error}"))?;
+    if fs_folders != "empty" {
+        for name in fs_folders.split(',') {
+            copy_folder(&folder("fs", name)?, &root)
+                .map_err(|error| format!("fs={name}: {error}"))?;
+        }
     }
-    if kind != "sync" {
-        return Ok((Some(root), None));
-    }
-    let net = scratch.join("net");
-    let api = net.join("sync.test/api/v1/stats/sessions");
-    fs::create_dir_all(root.join(".crosspoint"))?;
-    fs::create_dir_all(&api)?;
-    fs::write(
-        root.join(".crosspoint/koreader.json"),
-        r#"{"username":"reader","password_obf":"","serverUrl":"https://sync.test/"}"#,
-    )?;
-    fs::write(
-        api.join("export-link?tz=0"),
-        r#"{"path":"/api/v1/stats/sessions/export?export_token=t","sessions":32}"#,
-    )?;
-    write_readstats_log(&net, now)?;
-    fs::rename(
-        net.join(".crosspoint/reading_sessions.jsonl"),
-        api.join("export?export_token=t"),
-    )?;
-    Ok((Some(root), Some(net)))
+    Ok((Some(root), net))
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 # Every app is a dessen image: RV32IM (the VM decodes no compressed
 # instructions), linked by dessen's link script, in at most the 64 KB a dessen
-# app gets: the link fails past APP_MEM.
+# app gets: the link fails past APP_MEM. `dsn check` holds what it asks for to
+# 61,440 B, the ceiling of every board.
 #
 # Building against local checkouts of xpui, xpui-backends or dessen: put a
 # [patch] table in .cargo/local.toml (keep it out of git). Without it the git
@@ -19,4 +20,10 @@ rustflags = [
     # only the drawing it uses.
     "--cfg", "xpui_static_host",
     "-C", "link-arg=--icf=all",
+    # Inline a little more than opt-level "z" does: an xpui app is built from
+    # small shared pieces, and folding the small ones into their one or two
+    # callers costs less than the calls (smaller, and faster on the VM). 23 is
+    # the smallest of 20 to 26 on Rust 1.100; measure that range again when
+    # the toolchain moves (`dsn check` warns when this line is missing).
+    "-C", "llvm-args=-inline-threshold=23",
 ]

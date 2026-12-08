@@ -16,6 +16,27 @@ fn a_scenario_file_reads() {
 }
 
 #[test]
+fn a_walk_names_its_folders() {
+    let spec = read(
+        "app = x\nwalk shelf fs=fixtures/full-shelf :\nwalk both fs=log,empty-shelf net=server : n\nwalk none :\n",
+    )
+    .unwrap();
+    let folders: Vec<(&str, &str)> = spec
+        .walks
+        .iter()
+        .map(|walk| (walk.fs.as_str(), walk.net.as_str()))
+        .collect();
+    assert_eq!(
+        folders,
+        [
+            ("fixtures/full-shelf", ""),
+            ("log,empty-shelf", "server"),
+            ("", "")
+        ]
+    );
+}
+
+#[test]
 fn mistakes_say_where_they_are() {
     let problem = |body| read(body).unwrap_err();
     assert!(
@@ -25,6 +46,21 @@ fn mistakes_say_where_they_are() {
     assert!(problem("app = x\nstandards = bar wings\n").contains("unknown standard 'wings'"));
     assert!(problem("walk one :\n").contains("no app = line"));
     assert!(problem("app = x\nwalk one : q\n").contains("unknown event q"));
+    assert!(problem("app = x\nwalk one shelf=full :\n").contains("unknown options ['shelf']"));
+    for (options, bad) in [
+        ("fs=/tmp/x", "\"/tmp/x\""),
+        ("fs=a,,b", "\"\""),
+        ("fs=a net=/srv", "\"/srv\""),
+    ] {
+        assert!(
+            read(&format!("app = x\nwalk one {options} :\n"))
+                .unwrap_err()
+                .contains(&format!(
+                    "one: fs= and net= name folders beside the scenario file, not {bad}"
+                )),
+            "{options}"
+        );
+    }
     assert!(
         problem("app = x\nwalk one sizes=480 :\n").contains("a size is <width>x<height>, not 480")
     );

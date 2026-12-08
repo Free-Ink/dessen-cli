@@ -8,16 +8,16 @@ use crate::testing::spec::{Spec, Walk};
 use crate::testing::trace::Run;
 
 pub(super) fn trace_text(spec: &Spec, walk: &Walk, size: &str, run: &Run) -> String {
+    let mut world = String::new();
+    if !walk.fs.is_empty() {
+        let _ = write!(world, " fs={}", walk.fs);
+    }
+    if !walk.net.is_empty() {
+        let _ = write!(world, " net={}", walk.net);
+    }
     let mut out = format!(
-        "# {} {} @{size} board={}{}\n# events:",
-        spec.app,
-        walk.name,
-        walk.board,
-        if walk.fs.is_empty() {
-            String::new()
-        } else {
-            format!(" fs={}", walk.fs)
-        }
+        "# {} {} @{size} board={}{world}\n# events:",
+        spec.app, walk.name, walk.board
     );
     for event in &walk.events {
         out += " ";

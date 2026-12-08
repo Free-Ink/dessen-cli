@@ -12,6 +12,7 @@ pub mod fixtures;
 pub mod goldens;
 pub mod intent;
 pub mod page;
+pub mod peaks;
 pub mod pictures;
 pub mod player;
 pub mod request;

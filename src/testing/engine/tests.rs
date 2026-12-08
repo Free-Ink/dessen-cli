@@ -42,3 +42,36 @@ fn app_names() {
     assert_eq!(app_name("_xpui"), "_xpui");
     assert_eq!(app_name("hello"), "hello");
 }
+
+#[test]
+fn back_is_the_arrow_drawn_or_else_the_way_back_reported() {
+    use crate::testing::checks::tests::op;
+    use crate::testing::engine::drive::find_back;
+    use crate::testing::trace::Frame;
+    use crate::testing::trace::described::parse_described;
+
+    let arrow = Frame::new(vec![
+        op("line 20,20 - 30,30 w3 c4"),
+        op("line 20,40 - 30,30 w3 c4"),
+        op("line 20,30 - 44,30 w3 c4"),
+    ]);
+    assert_eq!(find_back(&arrow, 200), Ok((32, 30)));
+
+    // An xpui bar: its arrow is 1 px rows, and it reports its way back.
+    let mut reported = Frame::new(vec![op("line 22,30 - 40,30 w1 c4")]);
+    reported.reports =
+        vec![parse_described("describe 16,8 176x50 button role=back | How to Play").unwrap()];
+    assert_eq!(
+        find_back(&reported, 200),
+        Ok((41, 33)),
+        "its leading square"
+    );
+
+    // Not a way back, or below the bar: nothing to tap.
+    let mut other = Frame::new(Vec::new());
+    other.reports = vec![
+        parse_described("describe 16,8 100x50 button style=bordered | New").unwrap(),
+        parse_described("describe 16,300 100x50 button role=back | Low").unwrap(),
+    ];
+    assert!(find_back(&other, 200).is_err());
+}

@@ -12,7 +12,7 @@ tests need nothing else installed.
 | `src/testing/` | The screen tests `dsn test` runs: scenarios, checks, goldens, the page of screens |
 | `src/runtime/`, `native/`, `build.rs` | The dessen runtime, compiled in from dessen and the FreeInk SDK |
 | `src/emulator/` | `dsn run`: eink-qemu's command-line tool, or its web page with a card dsn writes |
-| `actions/dessen-test/` | The GitHub Action an app repository's CI uses: `dsn check`, `build` and `test` |
+| `actions/dessen-test/` | The GitHub Action an app repository's CI uses: `dsn check`, `build`, `test` and `check --budget` |
 | `templates/xpui-app/` | The app `dsn new` makes (its `Cargo.toml.template` becomes its `Cargo.toml`), tested as Tally |
 | `docs/dsn.md` | Every `dsn` command |
 | `docs/scenarios.md` | Walks, goldens, checks, coverage and the standards: the reference |
@@ -59,10 +59,13 @@ GH_TOKEN=$(gh auth token) dsn self-update   # or GITHUB_TOKEN
 ```sh
 mkdir word-game && cd word-game
 dsn new                  # an xpui app named after the folder, with screen tests and CI
-dsn check                # Cargo.toml, compiler, link settings, manifest, tests
+dsn check                # Cargo.toml, compiler, link settings, manifest, tests, memory budget
 dsn test                 # the screen tests; build/screens.html shows them
 dsn build                # build/plugin/word-game/: copy it into /plugins/ on the card
 dsn report --peaks       # bytes on the card, memory, boards, largest code, heap and stack use
+dsn report --by crate    # where the code comes from: by crate, file or type
+dsn test --peaks         # the heap and stack each step of each walk uses
+dsn report --update-budget   # write the memory budget dsn check holds the app to
 dsn run                  # on a reader's firmware, in eink-qemu (or its web page)
 ```
 

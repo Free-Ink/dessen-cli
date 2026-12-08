@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use crate::runtime;
 use crate::runtime::answer::{Answer, State as RuntimeState};
-use crate::runtime::options::{NOW, Options, SEED};
+use crate::runtime::options::{NOW, Options, Paint, SEED};
 use crate::runtime::session::Session;
 
 /// How to start one run.
@@ -21,6 +21,20 @@ pub struct PlayConfig {
     pub manifest: Option<String>,
     pub fs_root: Option<PathBuf>,
     pub net_root: Option<PathBuf>,
+    /// Paint the heap and stack before the run, to measure peaks
+    /// ([`Player::step_use`]).
+    pub paint: Option<Paint>,
+}
+
+/// How much heap and stack one step used, and how many instructions it ran.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StepUse {
+    pub heap: u32,
+    pub stack: u32,
+    pub instructions: u64,
+    /// Whether the heap's free list was read, so the next step's heap is its
+    /// own; false: it counts what every step before it wrote.
+    pub heap_alone: bool,
 }
 
 /// Where the app is after a step.
@@ -43,6 +57,8 @@ pub struct Player {
     pub status: i32,
     /// What the runner would print on stderr at the end: a fault, or why it never started.
     pub err: String,
+    /// The instructions run when the last step was measured.
+    counted: u64,
 }
 
 /// The runtime's version, which new goldens record: `0.1.0`.
@@ -66,6 +82,7 @@ impl Player {
         options.now = NOW;
         options.fs_root.clone_from(&config.fs_root);
         options.net_root.clone_from(&config.net_root);
+        options.paint = config.paint;
         let (session, answer) = Session::open(&options).map_err(|error| error.to_string())?;
         let mut player = Player {
             session,
@@ -73,6 +90,7 @@ impl Player {
             state: State::Waiting,
             status: 0,
             err: String::new(),
+            counted: 0,
         };
         player.take(answer);
         Ok(player)
@@ -103,6 +121,26 @@ impl Player {
         }
         let answer = self.session.events(text);
         self.take(answer);
+    }
+
+    /// What the app used since the last call (or since it started): the
+    /// heap and stack it wrote, then painted again for the next step, and
+    /// the instructions it ran. `None` when the run was not painted.
+    pub fn step_use(&mut self) -> Option<StepUse> {
+        if self.state == State::Failed {
+            return None;
+        }
+        let peaks = self.session.peaks()?;
+        let instructions = self.session.instructions();
+        let heap_alone = self.session.repaint() == Some(true);
+        let used = StepUse {
+            heap: peaks.heap,
+            stack: peaks.stack,
+            instructions: instructions - self.counted,
+            heap_alone,
+        };
+        self.counted = instructions;
+        Some(used)
     }
 
     /// The last refreshed frame as a PNG, empty when nothing was refreshed.

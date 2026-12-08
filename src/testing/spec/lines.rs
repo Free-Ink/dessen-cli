@@ -64,6 +64,7 @@ fn read_walk(spec: &mut Spec, rest: &str) -> Result<(), String> {
         .remove("board")
         .unwrap_or_else(|| spec.board.clone());
     walk.fs = options.remove("fs").unwrap_or_default();
+    walk.net = options.remove("net").unwrap_or_default();
     walk.pushed = options.remove("pushed").is_some();
     walk.sizes = match options.remove("sizes") {
         Some(sizes) => sizes.split(',').map(String::from).collect(),
@@ -97,8 +98,21 @@ fn read_walk(spec: &mut Spec, rest: &str) -> Result<(), String> {
     if !["touch", "buttons", "both"].contains(&walk.board.as_str()) {
         return Err(format!("{}: board is touch, buttons or both", walk.name));
     }
-    if !walk.fs.is_empty() && !["empty", "readstats", "sync"].contains(&walk.fs.as_str()) {
-        return Err(format!("unknown fs={}", walk.fs));
+    let mut folders: Vec<&str> = Vec::new();
+    if !walk.fs.is_empty() {
+        folders.extend(walk.fs.split(','));
+    }
+    if !walk.net.is_empty() {
+        folders.push(&walk.net);
+    }
+    if let Some(bad) = folders
+        .iter()
+        .find(|folder| folder.is_empty() || folder.starts_with('/'))
+    {
+        return Err(format!(
+            "{}: fs= and net= name folders beside the scenario file, not {bad:?}",
+            walk.name
+        ));
     }
     if let Some(bad) = walk.sizes.iter().find(|size| parse_size(size).is_none()) {
         return Err(format!(
