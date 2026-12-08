@@ -48,6 +48,8 @@ unsafe extern "C" {
         stack: *mut u32,
         free_bytes: *mut u32,
     ) -> c_int;
+    fn dessen_repaint(session: *mut RawSession) -> c_int;
+    fn dessen_instructions(session: *const RawSession) -> u64;
     fn dessen_run(session: *mut RawSession) -> c_int;
     fn dessen_events(session: *mut RawSession, text: *const c_char, length: usize) -> c_int;
     fn dessen_line_count(session: *const RawSession) -> usize;
@@ -139,6 +141,26 @@ impl Handle {
             )
         };
         (done == 0).then_some((heap, stack, free))
+    }
+
+    /// Paints again what the app is not using now: `Some(true)` when the
+    /// heap's free blocks were painted too, `Some(false)` when only the
+    /// stack was (the free list could not be read), `None` when the session
+    /// was never painted.
+    pub fn repaint(&mut self) -> Option<bool> {
+        // SAFETY: the session is alive; dessen_repaint checks every address
+        // it reads or paints against the app's memory.
+        match unsafe { dessen_repaint(self.session.as_ptr()) } {
+            0 => Some(true),
+            1 => Some(false),
+            _ => None,
+        }
+    }
+
+    /// The instructions the app has run so far.
+    pub fn instructions(&self) -> u64 {
+        // SAFETY: the session is alive.
+        unsafe { dessen_instructions(self.session.as_ptr()) }
     }
 
     /// Runs; false when the run threw (the error says why).

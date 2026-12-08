@@ -148,6 +148,21 @@ impl Session {
             .map(|(heap, stack, free)| Peaks { heap, stack, free })
     }
 
+    /// Paints again what the app is not using now (the stack below its
+    /// stack pointer, the heap's free blocks), so the next [`Session::peaks`]
+    /// is how far it wrote since: one step's own peaks. `Some(false)` when
+    /// the heap's free list could not be read and only the stack was
+    /// painted; `None` when nothing was painted.
+    pub fn repaint(&mut self) -> Option<bool> {
+        self.handle.repaint()
+    }
+
+    /// The instructions the app has run since the session opened.
+    #[must_use]
+    pub fn instructions(&self) -> u64 {
+        self.handle.instructions()
+    }
+
     /// Where the run stands now.
     #[must_use]
     pub fn state(&self) -> State {
