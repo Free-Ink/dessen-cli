@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
-use crate::commands::{build, changelog, config, new, report, run, self_update, test};
+use crate::commands::{build, changelog, check, config, new, report, run, self_update, test};
 
 /// Make, check, build, test and run dessen apps.
 ///
@@ -32,8 +32,8 @@ pub struct Cli {
 pub enum Command {
     /// Make a new app: an xpui app with its manifest, screen tests and CI
     New(new::Arguments),
-    /// Check the app's folder: Cargo.toml, compiler, link settings, manifest, tests
-    Check,
+    /// Check the app's folder: Cargo.toml, compiler, link settings, manifest, tests, memory budget
+    Check(check::Arguments),
     /// Build the image for the device and the folder to copy to the card
     Build(build::Arguments),
     /// What the app costs: bytes on the card, memory, boards, largest code

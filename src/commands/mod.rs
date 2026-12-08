@@ -24,7 +24,7 @@ pub fn dispatch(cli: Cli) -> Result<ExitCode> {
     let folder = cli.folder();
     match cli.command {
         Command::New(arguments) => new::run(arguments),
-        Command::Check => check::run(&folder),
+        Command::Check(arguments) => check::run(&folder, &arguments),
         Command::Build(arguments) => build::run(&folder, &arguments),
         Command::Report(arguments) => report::run(&folder, &arguments),
         Command::Test(arguments) => test::run(&folder, &arguments),

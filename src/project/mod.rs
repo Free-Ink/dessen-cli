@@ -128,6 +128,11 @@ impl Project {
         self.elf("test")
     }
 
+    /// The release build with debug information, for `dsn report --by`.
+    pub fn attribution_elf(&self) -> PathBuf {
+        self.elf("attribution")
+    }
+
     fn elf(&self, build: &str) -> PathBuf {
         self.build_dir()
             .join(build)
