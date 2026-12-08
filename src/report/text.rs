@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use crate::report::boards::{APP_MEMORY, BOARDS};
+use crate::report::boards::{BOARDS, CEILING};
 use crate::report::footprint::Footprint;
 use crate::report::numbers::{bytes, kilobytes, share};
 
@@ -24,10 +24,10 @@ impl Footprint {
             "  memory  {:>9}  asked for: {}{}",
             bytes(self.memory),
             kilobytes(self.memory),
-            if self.memory > APP_MEMORY {
-                format!(", more than the {} every app gets", kilobytes(APP_MEMORY))
+            if self.memory > CEILING {
+                format!(", over the {} ceiling of every board", bytes(CEILING))
             } else {
-                format!(" of the {} every app gets", kilobytes(APP_MEMORY))
+                format!(" of the {} ceiling of every board", bytes(CEILING))
             }
         );
         let _ = writeln!(
@@ -57,19 +57,21 @@ impl Footprint {
             None => "the rest of the memory".to_string(),
         };
         part("stack", self.stack, stack_note);
-        let _ = writeln!(text, "\n  boards");
+        let _ = writeln!(
+            text,
+            "\n  boards (every one: at most {}, 64 KB less a 4 KB buffer)",
+            bytes(CEILING)
+        );
         for board in &BOARDS {
-            let mark = if self.fits(board, requires_psram) {
-                "ok  "
+            let (mark, why) = if self.fits(board, requires_psram) {
+                ("ok  ", "")
+            } else if self.memory > CEILING {
+                ("FAIL", "over the ceiling")
             } else {
-                "FAIL"
+                ("FAIL", "needs PSRAM")
             };
-            let _ = writeln!(
-                text,
-                "    {mark} {:<29} up to {}",
-                board.name,
-                kilobytes(board.memory)
-            );
+            let line = format!("    {mark} {:<29} {why}", board.name);
+            let _ = writeln!(text, "{}", line.trim_end());
         }
         if with_largest && !self.largest.is_empty() {
             let _ = writeln!(text, "\n  largest functions and data");

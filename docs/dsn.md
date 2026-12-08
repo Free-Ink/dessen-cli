@@ -17,8 +17,8 @@ it carries.
 | `dsn new [NAME]` | Make a new app: an xpui app, its manifest, screen tests and CI |
 | `dsn check` | Check the app's folder: Cargo.toml, compiler, link settings, manifest, tests, image |
 | `dsn build` | Build the image for the device, and the folder to copy to the card |
-| `dsn report` | What the app costs: bytes on the card, memory, boards, largest code; `--peaks` runs it |
 | `dsn test` | Run the screen tests on the dessen runtime built in |
+| `dsn report` | What the app costs: bytes on the card, memory, boards, largest code; `--by` where the code comes from, `--against` what moved, `--update-budget` the budget |
 | `dsn run` | Run the app on a reader's firmware, in the eink-qemu emulator or its web page |
 | `dsn doctor` | Check what dsn needs, and where it found it |
 | `dsn config` | Show or change dsn's settings |

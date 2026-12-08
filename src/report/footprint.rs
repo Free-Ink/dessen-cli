@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::image::elf::{Elf, SymbolKind};
 use crate::image::header::Header;
 use crate::project::Project;
-use crate::report::boards::Board;
+use crate::report::boards::{Board, CEILING};
 
 #[derive(Serialize)]
 pub struct Footprint {
@@ -121,8 +121,10 @@ impl Footprint {
         })
     }
 
+    /// Whether the app runs on the board: within the ceiling every board
+    /// holds apps to, and with PSRAM when it needs it.
     pub fn fits(&self, board: &Board, requires_psram: bool) -> bool {
-        self.memory <= board.memory && (board.psram || !requires_psram)
+        self.memory <= CEILING.min(board.memory) && (board.psram || !requires_psram)
     }
 }
 

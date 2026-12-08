@@ -14,7 +14,9 @@ use crate::runtime::answer::State;
 use crate::runtime::options::{NOW, Options, Paint, SEED};
 use crate::runtime::session::Session;
 
-/// What the arena of `dessen::heap!` keeps for itself after its bytes.
+/// What the arena of `dessen::heap!` keeps for itself after its bytes: the
+/// free list's state, in the last 16 bytes of `Heap` (dessen's
+/// `sdk/rust/src/heap.rs`, `repr(C)`).
 const HEAP_BOOKKEEPING: u32 = 16;
 
 /// Keys the app is run with when none are given: next, confirm, previous,
@@ -42,20 +44,33 @@ pub fn measure(
     footprint: &Footprint,
     keys: &str,
 ) -> Result<Vec<Peak>> {
+    let paint = paint(footprint);
+    SIZES
+        .iter()
+        .map(|size| measure_at(image, manifest, paint, keys, size))
+        .collect()
+}
+
+/// What to paint before a run of this build: the arena of `dessen::heap!`
+/// (without the free list's state after it), and the stack's room.
+pub fn paint(footprint: &Footprint) -> Paint {
     let (heap_start, heap_length) = footprint
         .heap
         .map_or((footprint.end_of_zeroed, 0), |arena| {
             (arena.address, arena.size.saturating_sub(HEAP_BOOKKEEPING))
         });
-    let paint = Paint {
+    Paint {
         heap_start,
         heap_length,
         stack_start: footprint.end_of_zeroed,
-    };
-    SIZES
-        .iter()
-        .map(|size| measure_at(image, manifest, paint, keys, size))
-        .collect()
+    }
+}
+
+/// The bytes the heap of `dessen::heap!` can hand out, when there is one.
+pub fn heap_room(footprint: &Footprint) -> Option<u32> {
+    footprint
+        .heap
+        .map(|arena| arena.size.saturating_sub(HEAP_BOOKKEEPING))
 }
 
 fn measure_at(image: &Path, manifest: &Path, paint: Paint, keys: &str, size: &str) -> Result<Peak> {
@@ -90,9 +105,7 @@ fn measure_at(image: &Path, manifest: &Path, paint: Paint, keys: &str, size: &st
 }
 
 pub fn text(peaks: &[Peak], footprint: &Footprint, keys: &str) -> String {
-    let heap = footprint
-        .heap
-        .map(|arena| arena.size.saturating_sub(HEAP_BOOKKEEPING));
+    let heap = heap_room(footprint);
     let mut text = format!("\n  peaks, run with the keys {keys}\n");
     for peak in peaks {
         let heap_part = match heap {
