@@ -79,6 +79,7 @@ dessen_session* dessen_open(const dessen_options* options) {
     config.seed = options->seed;
     config.width = options->width, config.height = options->height;
     config.hasTouch = options->has_touch != 0, config.hasButtons = options->has_buttons != 0;
+    config.psram = options->has_psram != 0;
     config.detail = true, config.snapshot = options->pictures != 0, config.echo = false;
     // The fixed world every run gets: the same zone on every machine.
     setenv("TZ", "UTC", 1);

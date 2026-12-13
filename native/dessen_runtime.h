@@ -30,6 +30,7 @@ typedef struct dessen_options {
   uint32_t seed;         // 0: the OS's randomness; else the binding's xorshift
   int16_t width, height; // the panel's safe area
   uint8_t has_touch, has_buttons;
+  uint8_t has_psram;  // 1: the board has PSRAM, as an app that requires "psram" needs
   // 1: draw through FreeInk's framebuffer with its fonts (pictures, real text
   // metrics, as the screen tests draw); 0: the plain runner's 8x16 text metrics, no
   // pictures (as `dessen app.bin` without DESSEN_SNAPSHOT).
