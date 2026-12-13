@@ -42,6 +42,8 @@ pub enum Command {
     Test(test::Arguments),
     /// Run the app on a reader's firmware in the eink-qemu emulator
     Run(run::Arguments),
+    /// Write a reader's firmware over USB (X3, X4, X4 Pro, EEGO A4, Sticky, Picco)
+    Flash(flash::Arguments),
     /// Check that the programs dsn runs are installed
     Doctor,
     /// Show or change dsn's settings: emulator, firmware per board

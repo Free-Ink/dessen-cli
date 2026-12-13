@@ -13,6 +13,7 @@ mod commands;
 mod compile;
 mod emulator;
 mod findings;
+mod flash;
 mod github;
 mod image;
 mod project;

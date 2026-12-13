@@ -1,12 +1,13 @@
 use crate::image::elf::Elf;
 use crate::image::flatten::flatten;
-use crate::image::header::{Header, MAGIC};
+use crate::image::header::{COMPRESSED, Header, MAGIC};
 
 fn header_bytes(magic: u32, memory_size: u32) -> Vec<u8> {
-    [magic, memory_size, 0x10, 1]
-        .iter()
-        .flat_map(|word| word.to_le_bytes())
-        .collect()
+    words([magic, memory_size, 0x10, 1])
+}
+
+fn words(header: [u32; 4]) -> Vec<u8> {
+    header.iter().flat_map(|word| word.to_le_bytes()).collect()
 }
 
 #[test]
@@ -17,9 +18,18 @@ fn reads_the_header() {
         Header {
             memory_size: 65_536,
             entry: 0x10,
-            api_version: 1
+            api_version: 1,
+            compressed: false,
         }
     );
+    assert_eq!(header.instruction_set(), "RV32IM");
+}
+
+#[test]
+fn the_top_bit_of_the_version_says_compressed_code() {
+    let header = Header::read(&words([MAGIC, 65_536, 0x10, 1 | COMPRESSED])).unwrap();
+    assert_eq!((header.api_version, header.compressed), (1, true));
+    assert_eq!(header.instruction_set(), "RV32IMC");
 }
 
 /// Against real apps: every `<app>.bin` in `DSN_IMAGE_DIR`, cut by
