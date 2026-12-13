@@ -47,8 +47,9 @@ pub fn check_fit(frame: &Frame, _: Size, run: &Run, _: bool) -> Vec<String> {
 }
 
 /// Every text's shown words inside the screen's width, and no two on top of
-/// each other, unless a fill drawn between them hides the first (a dialog over
-/// the screen it opened from). Words a clip hides don't count.
+/// each other, unless a fill drawn between them hides where the first meets
+/// the second (a dialog or a popup over the screen it opened from, cutting
+/// through a line of it). Words a clip hides don't count.
 pub fn check_text(frame: &Frame, size: Size, _: &Run, _: bool) -> Vec<String> {
     let texts = frame.shown_texts();
     let mut out = Vec::new();
@@ -66,9 +67,10 @@ pub fn check_text(frame: &Frame, size: Size, _: &Run, _: bool) -> Vec<String> {
             if !overlaps(&under.words, &over.words) {
                 continue;
             }
+            let meeting = under.words.within(&over.words);
             let hidden = frame.ops[under.index + 1..over.index]
                 .iter()
-                .any(|between| between.kind == "fill" && inside(&under.words, &between.rect));
+                .any(|between| between.kind == "fill" && inside(&meeting, &between.rect));
             if !hidden {
                 out.push(format!(
                     "texts on top of each other: {} at {} and {} at {}",

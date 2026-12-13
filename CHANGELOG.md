@@ -6,6 +6,16 @@ GitHub release takes its section as its notes.
 
 ## Unreleased
 
+- The dessen runtime compiled in has background downloads
+  (`dsn_download_start`, `DSN_EV_DOWNLOAD`): a fixture's download now comes
+  in steps, its head then a quarter at each, and `net=`'s new `<file>.stall`
+  (a byte count) stops it there as a server gone silent, so a walk can end
+  on an app's progress popup or its blocking "Loading". See
+  `docs/scenarios.md`.
+- The text rule lets a fill hide where two texts meet: a popup drawn with
+  the screen, its panel cutting through a line of the content, no longer
+  reads as two texts on top of each other. Before, the fill had to cover
+  the whole of the first text.
 - `dsn flash` shows what it checks and what it found: the firmware's app
   description (project, version, build date, ESP-IDF), the reader's chip
   and revision, features, flash size, crystal, MAC and the app it boots now,

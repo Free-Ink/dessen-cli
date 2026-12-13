@@ -114,7 +114,7 @@ check "How to Play" below "Rules"
 | `expect="text"` | Text the final screen must show. A walk that missed its target fails as "did not reach its screen", not as a changed picture. Give it to every walk with a pixel tap. |
 | `board=touch\|buttons\|both` | The board's input. Every board has PSRAM, so an app whose manifest `requires` `psram` runs. |
 | `fs=<folder>` | The storage root: a copy of this folder, named relative to the scenario file (`fs=fixtures/full-shelf`), made fresh for each run, so the app never writes to your tests. Several folders, `fs=a,b`, are copied one over the other. `fs=empty` is an empty storage root; without `fs=` the app has no storage. |
-| `net=<folder>` | The network fixtures, a folder named the same way: a request for `https://example.test/api/x` reads `<folder>/example.test/api/x`, and optional files beside it answer as a server would: `x.status` its HTTP status, `x.headers` its response headers and `x.require` the request headers it needs, else it answers 401 (`Name: value` lines; dessen's `DESSEN_NET_ROOT`). The characters a Windows file name cannot hold (`\ : * ? " < > \|` and control characters) are `%XX` in the file's name, so fixtures check out anywhere: `https://example.test/list?page=2` reads `example.test/list%3Fpage=2`. |
+| `net=<folder>` | The network fixtures, a folder named the same way: a request for `https://example.test/api/x` reads `<folder>/example.test/api/x`, and optional files beside it answer as a server would: `x.status` its HTTP status, `x.headers` its response headers and `x.require` the request headers it needs, else it answers 401 (`Name: value` lines; dessen's `DESSEN_NET_ROOT`), and `x.stall` a byte count where the answer stops, as a server gone silent, until it is cancelled: a walk that ends there shows the app's own frame mid-transfer (a background download's events, or a blocking call's popup; `b` stops a blocking one). A download's body comes in steps: its head, then a quarter at each; `Transfer-Encoding: chunked` in `x.headers` gives no size. The characters a Windows file name cannot hold (`\ : * ? " < > \|` and control characters) are `%XX` in the file's name, so fixtures check out anywhere: `https://example.test/list?page=2` reads `example.test/list%3Fpage=2`. |
 | `sizes=480x800,...` | Run at these sizes only. |
 | `pushed` | The screen is pushed, so it needs a back arrow. |
 | `skip=fit,bar` | Checks not run on this walk; say why in a comment. |
@@ -182,7 +182,8 @@ Every frame of every walk must:
   fonts;
 - **`text`:** keep every text's words inside the screen's width, and no two
   texts' words on top of each other, unless a fill drawn between them hides
-  the first (a dialog over the screen it opened from).
+  where the first meets the second (a dialog or a popup over the screen it
+  opened from, even one cutting through a line of it).
 
 An app's `standards = ...` line lists the screen standards it meets (dessen's
 `docs/writing-apps.md`), checked on the screen each walk ends on. These are

@@ -85,6 +85,16 @@ fn the_text_check() {
         .len(),
         1
     );
+    // a popup's panel over the lower half of a line hides where the two
+    // meet, though the line's top shows above it
+    assert_eq!(
+        problems(vec![
+            line(10, 10, 100, "Price"),
+            fill(0, 19, 480, 100),
+            line(20, 22, 100, "Downloading")
+        ]),
+        Vec::<String>::new()
+    );
 }
 
 fn tall_run() -> Run {
