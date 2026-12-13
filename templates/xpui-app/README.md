@@ -13,11 +13,11 @@ screen tests. Made with `dsn new`, from the
 | `src/screen.rs` | That screen: a number, Add One and Reset. Replace it with yours. |
 | `app.json` | Its menu entry on the reader: title, description, and the boards it needs. Also its identifier, version and author, which a store will list it by. |
 | `tests/tally.scenarios` | Its walks: one per screen and state, each with `check` lines that say what must be true there. |
-| `tests/golden/tally/` | What each screen looks like at 480x800, and the dessen version that drew it. |
+| `tests/golden/tally/` | What each screen looks like at 480x800, the screen each walk ends on (`walks.txt`), and the dessen version that drew them. |
 | `.github/workflows/test.yml` | CI: the Dessen CLI's `dessen-test` action checks, builds and tests the app. |
 | `.github/workflows/release.yml` | A tag `v<version>`: tested, then released on GitHub with the card folder and the changelog. |
 | `CHANGELOG.md` | What changed in each release, written by `dsn changelog --write`. |
-| `rust-toolchain.toml`, `.cargo/config.toml` | The compiler, and how a dessen image is linked (RV32IM, 64 KB; an app asks for 61,440 B at most). |
+| `rust-toolchain.toml`, `.cargo/config.toml` | The compiler, and how a dessen image is linked (RV32IMC, 64 KB; an app asks for 61,440 B at most). |
 
 ## Working on it
 
@@ -46,11 +46,13 @@ screen standards and the API are in dessen's `docs/writing-apps.md`.
 
 ## Memory
 
-An app may ask for 61,440 B at most, on every board. `Cargo.toml`'s
+An app may ask for 61,440 B at most, on every board (one whose `app.json`
+`requires` `psram` gives up the boards without it, and may ask for what a
+PSRAM board gives an app). `Cargo.toml`'s
 `[package.metadata.dessen.budget]` is what Tally uses, and `dsn check` (and
 CI) fails when one of its numbers grows past it plus its `slack`, or when
-`dessen::heap!` or `dessen::stack!` in `src/main.rs` leaves less than 10 %
-over what the walks use. When growth is meant, `dsn report --update-budget`
+`xpui_dessen::heap!` or `xpui_dessen::stack!` in `src/main.rs` leaves less than 10 %
+over what the walks use (more than 50 % is a warning). When growth is meant, `dsn report --update-budget`
 writes the new numbers: commit them with the change. Before a change,
 `dsn report --by crate --json > base.json`; after it,
 `dsn report --against base.json` says what moved.

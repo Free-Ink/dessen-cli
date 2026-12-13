@@ -1,6 +1,6 @@
 //! The app's one screen: the count, Add One and Reset.
 
-use xpui::{ButtonStyle, NavigationScreen, PushButton, Screen, Text, View, hstack, join, vstack};
+use xpui::{Button, ButtonStyle, NavigationScreen, Screen, Text, View, hstack, join, vstack};
 
 #[derive(Clone, Copy)]
 pub enum Msg {
@@ -21,8 +21,8 @@ impl Screen for Tally {
     }
 
     fn body(&self) -> impl View<Msg> {
-        let reset = PushButton::new("Reset", Msg::Reset);
-        let add = PushButton::new("Add One", Msg::Add).style(ButtonStyle::Prominent);
+        let reset = Button::new("Reset", Msg::Reset);
+        let add = Button::new("Add One", Msg::Add).style(ButtonStyle::Prominent);
         NavigationScreen::new(vstack![24;
             Text::new(join!(self.count)),
             hstack![16; reset, add],

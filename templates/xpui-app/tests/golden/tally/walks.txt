@@ -1,5 +1,5 @@
 root root waiting
 add add waiting
-add-by-keys add-by-keys waiting
+add-by-keys add waiting
 reset root waiting
 leave root [exit 0]
