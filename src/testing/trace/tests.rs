@@ -112,9 +112,53 @@ fn a_run_frames_notes_what_was_never_refreshed() {
     };
     assert_eq!(stopped.ending(), "exit 103");
     assert_eq!(Run::default().ending(), "waiting");
+    let panicked = Run {
+        code: 112,
+        err: "app panicked: out of memory: 1024 bytes\n".into(),
+        ..Run::default()
+    };
+    assert_eq!(
+        panicked.panic(),
+        Some("app panicked: out of memory: 1024 bytes")
+    );
+    assert_eq!(panicked.ending(), "exit 112");
+    assert_eq!(fault.panic(), None);
     assert!(
         read_run(&["blur 0,0 1x1".to_string()])
             .unwrap_err()
             .starts_with("unreadable draw call")
+    );
+}
+
+#[test]
+fn a_text_shows_only_inside_the_clip_it_was_drawn_under() {
+    use crate::testing::checks::tests::op;
+    use crate::testing::trace::{Frame, Rect};
+
+    let frame = Frame::new(vec![
+        op("text 10,10 80x20 f0 left c4 m1 ink 10,10 80x20 | Above"),
+        op("clip 0,100 480x200"),
+        op("text 10,90 80x20 f0 left c4 m1 ink 10,90 80x20 | Cut"),
+        op("text 10,400 80x20 f0 left c4 m1 ink 10,400 80x20 | Hidden"),
+        op("clip 0,0 32767x32767"),
+        op("text 10,500 80x20 f0 left c4 m1 ink 10,500 80x20 | Below"),
+    ]);
+    let shown: Vec<(&str, Rect)> = frame
+        .shown_texts()
+        .iter()
+        .map(|text| (text.op.text.as_str(), text.words))
+        .collect();
+    assert_eq!(
+        shown,
+        vec![
+            ("Above", Rect::new(10, 10, 80, 20)),
+            ("Cut", Rect::new(10, 100, 80, 10)),
+            ("Below", Rect::new(10, 500, 80, 20)),
+        ]
+    );
+    assert_eq!(
+        Rect::new(0, 0, 10, 10).within(&Rect::new(20, 20, 5, 5)),
+        Rect::new(20, 20, 0, 0),
+        "boxes that don't meet leave nothing"
     );
 }

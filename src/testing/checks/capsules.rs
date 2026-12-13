@@ -1,7 +1,10 @@
 //! Capsules: the rounded boxes buttons are drawn as.
 
 use crate::testing::checks::geometry::inside;
-use crate::testing::trace::{Frame, Rect};
+use crate::testing::trace::{Frame, Op, Rect};
+
+/// The trace's light grey (FreeInk's `Color::LightGray`, dessen's `DSN_LIGHT_GRAY`).
+const LIGHT_GREY: i32 = 2;
 
 /// A button: a capsule (a fill or stroke rounded by half its height) with a label inside.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -11,13 +14,22 @@ pub struct Capsule {
     pub solid: bool,
 }
 
+/// A selection highlight: a solid light-grey rounded fill, drawn behind a
+/// focused control or around a solid one (CrossPoint Lyra's look, xpui's
+/// default). It marks where focus is; the control's own outline, text or
+/// solid fill says what the control is.
+fn is_highlight(op: &Op) -> bool {
+    op.kind == "fill" && op.color == LIGHT_GREY && !op.dithered && op.radius > 0
+}
+
 /// Buttons, in the order first drawn. The trace cannot say what is tappable,
-/// so a badge drawn as a capsule counts.
+/// so a badge drawn as a capsule counts; a selection highlight does not.
 pub fn capsules(frame: &Frame) -> Vec<Capsule> {
     let mut found: Vec<Capsule> = Vec::new();
     let mut labelled: Vec<bool> = Vec::new();
     for op in &frame.ops {
         if (op.kind == "fill" || op.kind == "stroke")
+            && !is_highlight(op)
             && op.radius > 0
             && 2 * op.radius >= op.rect.height - 2
         {

@@ -122,8 +122,7 @@ fn the_heap_and_stack_are_held_to_their_peaks() {
         judged(None, &tight),
         [(
             Level::Error,
-            "dessen::stack! leaves 2,226 B, 9 % over its peak of 2,024 B (at least 10 %)"
-                .to_string()
+            "stack! leaves 2,226 B, 9 % over its peak of 2,024 B (at least 10 %)".to_string()
         )]
     );
     let mut findings = Findings::default();
@@ -142,8 +141,7 @@ fn the_heap_and_stack_are_held_to_their_peaks() {
         judged(None, &loose),
         [(
             Level::Warning,
-            "dessen::heap! leaves 2,048 B, 228 % over its peak of 624 B (more than 50 %)"
-                .to_string()
+            "heap! leaves 2,048 B, 228 % over its peak of 624 B (more than 50 %)".to_string()
         )]
     );
     // Room the test build needs is not too much.
@@ -167,7 +165,7 @@ fn the_heap_and_stack_are_held_to_their_peaks() {
         .unwrap();
     assert_eq!(
         warning.message,
-        "dessen::heap! leaves 2,048 B, 228 % over its peak of 624 B, the test build's 1,120 B (more than 50 %)"
+        "heap! leaves 2,048 B, 228 % over its peak of 624 B, the test build's 1,120 B (more than 50 %)"
     );
     assert_eq!(warning.hint.as_deref(), Some("lower it to about 1,232 B"));
     // A heap the walks never use.

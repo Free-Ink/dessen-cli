@@ -44,12 +44,7 @@ fn run_spec(
     if spec.full_coverage {
         found.failed += report_missed_coverage(out, spec, &found.cover)?;
     }
-    let mut order: Vec<String> = Vec::new();
-    for walk in &spec.walks {
-        if walk.sizes.iter().any(|size| size == GOLDEN_SIZE) && !order.contains(&walk.name) {
-            order.push(walk.name.clone());
-        }
-    }
+    let order = golden_walks(spec);
     let stamp = format!("dessen {}", options.version);
     if !options.update && !goldens.drawn_by.is_empty() && goldens.drawn_by != stamp {
         writeln!(
@@ -60,6 +55,48 @@ fn run_spec(
     }
     goldens.save(&order, options.update, &options.version)?;
     Ok((found.checked, found.failed))
+}
+
+/// The walks whose goldens a save of `spec`'s keeps, at the golden size: those
+/// of every scenario file beside it that names the same app, itself included,
+/// in the order of their file names, whether or not this run reads them. The
+/// files share one golden folder, so an update from one keeps the others'.
+pub fn golden_walks(spec: &Spec) -> Vec<String> {
+    let folder = Path::new(&spec.path)
+        .parent()
+        .filter(|folder| !folder.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut paths: Vec<_> = std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|file| file.path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "scenarios")
+        })
+        .filter(|path| path.as_path() != Path::new(&spec.path))
+        .collect();
+    paths.push(Path::new(&spec.path).to_path_buf());
+    paths.sort_by(|left, right| left.file_name().cmp(&right.file_name()));
+    let mut order: Vec<String> = Vec::new();
+    for path in paths {
+        let read = if path.as_path() == Path::new(&spec.path) {
+            None
+        } else {
+            read_spec(&path.to_string_lossy()).ok()
+        };
+        let file = read.as_ref().unwrap_or(spec);
+        if file.app != spec.app {
+            continue;
+        }
+        for walk in &file.walks {
+            if walk.sizes.iter().any(|size| size == GOLDEN_SIZE) && !order.contains(&walk.name) {
+                order.push(walk.name.clone());
+            }
+        }
+    }
+    order
 }
 
 /// Runs the walks; prints what failed and a summary to `out`, errors (a bad

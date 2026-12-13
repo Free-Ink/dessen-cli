@@ -75,8 +75,8 @@ impl Player {
         let mut options = Options::new(&config.image);
         options.width = size(config.width)?;
         options.height = size(config.height)?;
-        options.touch = config.board != "buttons";
-        options.buttons = config.board != "touch";
+        options.board.touch = config.board != "buttons";
+        options.board.buttons = config.board != "touch";
         options.manifest = config.manifest.as_ref().map(PathBuf::from);
         options.seed = SEED;
         options.now = NOW;

@@ -226,6 +226,20 @@ fn several_of_one_n_in_reading_order_else_said() {
 }
 
 #[test]
+fn a_highlighted_solid_button_is_one_thing() {
+    // The grey highlight round a focused solid button names no second button.
+    let focused = Frame::new(vec![
+        op("fill 3,93 94x64 c2 r32/15"),
+        op("fill 10,100 80x50 c4 r25/15"),
+        boxed(30, 116, 40, 18, "Retry"),
+    ]);
+    assert_eq!(
+        check_on("button \"Retry\" is style=prominent", &focused),
+        Ok(())
+    );
+}
+
+#[test]
 fn a_buttons_label_names_the_button_first() {
     let button = Frame::new(vec![
         op("fill 0,0 80x40 c4 r20/15"),

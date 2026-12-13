@@ -16,6 +16,8 @@ mod findings;
 mod flash;
 mod github;
 mod image;
+mod install;
+mod monitor;
 mod project;
 mod prompt;
 mod report;

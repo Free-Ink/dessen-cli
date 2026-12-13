@@ -4,6 +4,8 @@ use std::path::Path;
 
 use crate::findings::Findings;
 use crate::project::Project;
+use crate::testing::engine::golden_walks;
+use crate::testing::engine::options::GOLDEN_SIZE;
 use crate::testing::goldens::Goldens;
 use crate::testing::spec;
 
@@ -49,16 +51,25 @@ pub(super) fn scenario_file(project: &Project, file: &Path, findings: &mut Findi
         );
     }
     let goldens = Goldens::open(&parsed.golden_root(), &parsed.app);
-    let walks: Vec<&str> = parsed.walks.iter().map(|walk| walk.name.as_str()).collect();
+    // Only a walk run at the golden size has a golden. The folder is shared
+    // by every scenario file beside this one that names the same app, so a
+    // golden is stale only when none of them has its walk.
+    let walks: Vec<&str> = parsed
+        .walks
+        .iter()
+        .filter(|walk| walk.sizes.iter().any(|size| size == GOLDEN_SIZE))
+        .map(|walk| walk.name.as_str())
+        .collect();
     let missing = walks
         .iter()
         .filter(|walk| goldens.find(walk).is_none())
         .count();
+    let kept = golden_walks(&parsed);
     let stale: Vec<&str> = goldens
         .index
         .iter()
         .map(|entry| entry.walk.as_str())
-        .filter(|walk| !walks.contains(walk))
+        .filter(|walk| !kept.iter().any(|name| name == walk))
         .collect();
     if missing > 0 {
         findings.warn(

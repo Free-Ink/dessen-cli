@@ -1,5 +1,5 @@
 //! What the page is handed: the firmware's app image, and a card with the app
-//! on it.
+//! on it (and eink-qemu's network, with Wi-Fi on).
 
 use std::path::{Path, PathBuf};
 
@@ -8,6 +8,7 @@ use anyhow::{Context, Result, bail};
 use crate::emulator::Launch;
 use crate::emulator::card::Card;
 use crate::emulator::card::geometry::DEFAULT_SIZE_MIB;
+use crate::emulator::crosspoint::{WIFI_PATH, emulated_wifi};
 use crate::project::Project;
 
 /// The largest card the page takes: it keeps the whole image in memory.
@@ -63,6 +64,9 @@ pub fn write_card(
     }
     if launch.open_app {
         card.set_home_app(&format!("{folder}/app.bin"))?;
+    }
+    if launch.wifi {
+        card.put_bytes(emulated_wifi().into_bytes(), WIFI_PATH)?;
     }
     card.write_to(destination)
         .with_context(|| format!("cannot write {}", destination.display()))

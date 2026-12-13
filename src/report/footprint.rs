@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::image::elf::{Elf, SymbolKind};
 use crate::image::header::Header;
 use crate::project::Project;
-use crate::report::boards::{Board, CEILING};
+use crate::report::boards::{Board, ceiling};
 
 #[derive(Serialize)]
 pub struct Footprint {
@@ -17,6 +17,8 @@ pub struct Footprint {
     pub image: u32,
     pub manifest: u32,
     pub api_version: u32,
+    /// Built for RV32IMC (the image header says so).
+    pub compressed: bool,
     /// The memory the app asks for (the image header's).
     pub memory: u32,
     pub code: u32,
@@ -108,6 +110,7 @@ impl Footprint {
             image,
             manifest,
             api_version: header.api_version,
+            compressed: header.compressed,
             memory: header.memory_size,
             code: size_of(".text"),
             constants: size_of(".rodata"),
@@ -121,10 +124,10 @@ impl Footprint {
         })
     }
 
-    /// Whether the app runs on the board: within the ceiling every board
-    /// holds apps to, and with PSRAM when it needs it.
+    /// Whether the app runs on the board: with PSRAM when it requires it,
+    /// and within its [`ceiling`] and the board's memory.
     pub fn fits(&self, board: &Board, requires_psram: bool) -> bool {
-        self.memory <= CEILING.min(board.memory) && (board.psram || !requires_psram)
+        self.memory <= ceiling(requires_psram).min(board.memory) && (board.psram || !requires_psram)
     }
 }
 

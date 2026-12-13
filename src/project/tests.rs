@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 
-use crate::project::Project;
+use crate::project::{Project, TARGET};
 
 fn project(cargo: &str) -> Result<Project> {
     Project::from_cargo(PathBuf::from("/apps/tally"), toml::from_str(cargo).unwrap())
@@ -34,4 +34,45 @@ fn metadata_can_name_the_manifest() {
         "[package]\nname = \"nook\"\n[package.metadata.dessen]\nmanifest = \"../nook.json\"";
     let named = project(cargo).unwrap();
     assert_eq!(named.manifest, PathBuf::from("/apps/tally/../nook.json"));
+}
+
+#[test]
+fn the_target_is_the_apps_cargo_config_else_rv32imc() {
+    let folder = std::env::temp_dir().join(format!("dsn-project-target-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(folder.join("app/.cargo")).expect("a folder");
+    std::fs::write(
+        folder.join("app/Cargo.toml"),
+        "[package]\nname = \"tally\"\n",
+    )
+    .expect("written");
+    let found = || Project::find(&folder.join("app")).expect("an app");
+    assert_eq!(found().target, TARGET);
+    assert_eq!(TARGET, "riscv32imc-unknown-none-elf");
+    std::fs::write(
+        folder.join("app/.cargo/config.toml"),
+        "[build]\ntarget = \"riscv32im-unknown-none-elf\"\n",
+    )
+    .expect("written");
+    let rv32im = found();
+    assert_eq!(rv32im.target, "riscv32im-unknown-none-elf");
+    assert!(
+        rv32im
+            .release_elf()
+            .ends_with("build/release/riscv32im-unknown-none-elf/release/tally")
+    );
+    // A config without [build] target leaves it to the one above it.
+    std::fs::write(
+        folder.join("app/.cargo/config.toml"),
+        "[alias]\nb = \"build\"\n",
+    )
+    .expect("written");
+    std::fs::create_dir_all(folder.join(".cargo")).expect("a folder");
+    std::fs::write(
+        folder.join(".cargo/config.toml"),
+        "[build]\ntarget = \"riscv32im-unknown-none-elf\"\n",
+    )
+    .expect("written");
+    assert_eq!(found().target, "riscv32im-unknown-none-elf");
+    let _ = std::fs::remove_dir_all(&folder);
 }

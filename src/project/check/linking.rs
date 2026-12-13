@@ -4,7 +4,8 @@
 use crate::findings::Findings;
 use crate::project::Project;
 use crate::project::check::cargo::nearest;
-use crate::report::boards::{APP_MEMORY, CEILING};
+use crate::project::manifest::requires_psram;
+use crate::report::boards::{APP_MEMORY, CEILING, ceiling};
 
 pub(super) fn link_settings(project: &Project, findings: &mut Findings) {
     let Some(path) = nearest(project, ".cargo/config.toml") else {
@@ -23,8 +24,15 @@ pub(super) fn link_settings(project: &Project, findings: &mut Findings) {
         );
         return;
     }
+    // An app that requires psram links within what a PSRAM board gives it.
+    let psram = requires_psram(&project.manifest);
+    let most = if psram { ceiling(true) } else { APP_MEMORY };
     match defined(&text, "APP_MEM") {
-        Some(memory) if memory > APP_MEMORY => findings.error(
+        Some(memory) if memory > most && psram => findings.error(
+            format!("{shown}: APP_MEM is {memory}, more than {most}"),
+            format!("set --defsym=APP_MEM={most} at most: what a PSRAM board gives an app"),
+        ),
+        Some(memory) if memory > most => findings.error(
             format!("{shown}: APP_MEM is {memory}, more than {APP_MEMORY}"),
             format!(
                 "set --defsym=APP_MEM={APP_MEMORY}: every app links within 64 KB, and asks for \
@@ -59,15 +67,21 @@ pub(super) fn inlines(text: &str) -> bool {
 }
 
 /// The value of `--defsym=NAME=value` in a config file.
+/// The largest value a config file gives the symbol: cargo joins a target's
+/// rustflags tables in its own order and lld keeps the last, so the largest
+/// is the one a check must allow for.
 pub(super) fn defined(text: &str, name: &str) -> Option<u32> {
     let marker = format!("--defsym={name}=");
-    let start = text.find(&marker)? + marker.len();
-    let digits: String = text[start..]
-        .chars()
-        .take_while(char::is_ascii_alphanumeric)
-        .collect();
-    match digits.strip_prefix("0x") {
-        Some(hex) => u32::from_str_radix(hex, 16).ok(),
-        None => digits.parse().ok(),
-    }
+    text.match_indices(&marker)
+        .filter_map(|(start, _)| {
+            let digits: String = text[start + marker.len()..]
+                .chars()
+                .take_while(char::is_ascii_alphanumeric)
+                .collect();
+            match digits.strip_prefix("0x") {
+                Some(hex) => u32::from_str_radix(hex, 16).ok(),
+                None => digits.parse().ok(),
+            }
+        })
+        .max()
 }

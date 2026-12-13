@@ -16,7 +16,7 @@ use crate::findings::{Findings, Level};
 use crate::project::{Project, manifest};
 use crate::report::attribution::By;
 use crate::report::attribution::crates::Crates;
-use crate::report::boards::CEILING;
+use crate::report::boards::{ceiling, ceiling_words};
 use crate::report::budget::{Budget, DEFAULT_SLACK, TABLE, judge, measuring, table};
 use crate::report::footprint::Footprint;
 use crate::report::numbers::bytes;
@@ -205,12 +205,13 @@ fn update_budget(project: &Project, arguments: &Arguments) -> Result<ExitCode> {
     field("stack_peak", written.stack_peak);
     field("slack", Some(written.slack));
     let mut findings = Findings::default();
-    if now.asks > CEILING {
+    let psram = manifest::requires_psram(&project.manifest);
+    if now.asks > ceiling(psram) {
         findings.error(
             format!(
-                "it asks for {}, over the {} ceiling of every board: dsn check fails until it is cut down",
+                "it asks for {}, over the {}: dsn check fails until it is cut down",
                 bytes(now.asks),
-                bytes(CEILING)
+                ceiling_words(psram)
             ),
             "dsn report --by crate shows the code, dsn test --peaks the heap and stack",
         );

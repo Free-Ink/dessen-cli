@@ -55,6 +55,7 @@ pub fn run(project: &Project, plugin: &Path, launch: &Launch) -> Result<i32> {
         sd: "/card.img",
         board: launch.board,
         turbo: launch.turbo.then_some(true),
+        wifi: Some(launch.wifi),
         ghosting: None,
     }
     .to_string();

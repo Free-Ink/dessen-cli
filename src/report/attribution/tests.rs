@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use crate::image::elf::Elf;
 use crate::report::attribution::crates::{Crates, Source};
-use crate::report::attribution::dwarf::{charge, pick};
+use crate::report::attribution::dwarf::{charge, instructions, pick};
 use crate::report::attribution::rodata::{Kind, classify};
 use crate::report::attribution::symbols::{by_type, drop_glue_of, owner_of, type_path};
 use crate::report::attribution::text::text;
@@ -120,6 +120,25 @@ fn a_function_belongs_to_its_type() {
     );
     assert_eq!(drop_glue_of("core::ptr::write::<u8>"), None);
     assert_eq!(type_path("&dyn xpui::Page<()>"), "xpui::Page");
+}
+
+#[test]
+fn compressed_instructions_are_two_bytes() {
+    // addi a0, zero, 7; c.li a0, 5; addi a1, a0, 10 (at 6, 2 past a word);
+    // c.jr ra.
+    let code = [
+        0x13, 0x05, 0x70, 0x00, 0x15, 0x45, 0x93, 0x05, 0xa5, 0x00, 0x82, 0x80,
+    ];
+    assert_eq!(
+        instructions(&code, 0x100, &[0x100]),
+        [(0x100, 4), (0x104, 2), (0x106, 4), (0x10a, 2)]
+    );
+    // Data that looks like the first half of a 32-bit instruction stops at
+    // the function after it, and at the end of the code.
+    assert_eq!(
+        instructions(&[0x03, 0x00, 0x15, 0x45, 0x13], 0, &[2]),
+        [(0, 2), (2, 2), (4, 1)]
+    );
 }
 
 #[test]

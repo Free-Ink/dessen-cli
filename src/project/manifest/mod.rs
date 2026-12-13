@@ -77,6 +77,30 @@ pub fn requires_psram(path: &Path) -> bool {
         .is_some_and(|words| words.iter().any(|word| word == "psram"))
 }
 
+/// What the manifest at `path` says the app requires.
+pub fn requirements_of(path: &Path) -> Vec<String> {
+    value_in(path, "requires")
+        .and_then(|requires| requires.as_array().cloned())
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|word| word.as_str().map(str::to_string))
+        .collect()
+}
+
+/// What of `requires` a board with `has` lacks, in the manifest's order.
+pub fn unmet(requires: &[String], has: crate::runtime::options::Board) -> Vec<String> {
+    requires
+        .iter()
+        .filter(|word| match word.as_str() {
+            "touch" => !has.touch,
+            "buttons" => !has.buttons,
+            "psram" => !has.psram,
+            _ => true,
+        })
+        .cloned()
+        .collect()
+}
+
 /// The icon the manifest at `path` names, beside it: a file name only, never
 /// a path out of the app's folder.
 pub fn icon_of(path: &Path) -> Option<PathBuf> {

@@ -8,9 +8,13 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
-/// The target every dessen app is built for: the VM decodes RV32IM and no
-/// compressed instructions.
-pub const TARGET: &str = "riscv32im-unknown-none-elf";
+/// The targets a dessen app is built for: RV32IMC, whose compressed
+/// instructions make the code about a quarter smaller, and RV32IM, which also
+/// runs on a VM built without them (dessen's `DVM_RVC=0`).
+pub const TARGETS: [&str; 2] = ["riscv32imc-unknown-none-elf", "riscv32im-unknown-none-elf"];
+
+/// The target an app is built for unless its `.cargo/config.toml` names one.
+pub const TARGET: &str = TARGETS[0];
 
 pub struct Project {
     /// The folder with the app's Cargo.toml.
@@ -27,6 +31,9 @@ pub struct Project {
     /// `[package.metadata.dessen] tests` names another. Each scenario file's
     /// goldens are beside it, in `golden/<app>/`.
     pub tests: PathBuf,
+    /// What the app is built for: `[build] target` in the nearest
+    /// `.cargo/config.toml`, else [`TARGET`].
+    pub target: String,
 }
 
 impl Project {
@@ -91,6 +98,7 @@ impl Project {
         Ok(Project {
             manifest: setting("manifest", "app.json"),
             tests: setting("tests", "tests"),
+            target: configured_target(&root).unwrap_or_else(|| TARGET.to_string()),
             root,
             package,
             binary,
@@ -136,7 +144,7 @@ impl Project {
     fn elf(&self, build: &str) -> PathBuf {
         self.build_dir()
             .join(build)
-            .join(TARGET)
+            .join(&self.target)
             .join("release")
             .join(&self.binary)
     }
@@ -171,6 +179,19 @@ impl Project {
             .display()
             .to_string()
     }
+}
+
+/// `[build] target` in the `.cargo/config.toml` nearest `root`, as cargo
+/// reads it: the first folder up that has the file and sets it.
+fn configured_target(root: &Path) -> Option<String> {
+    root.ancestors()
+        .map(|folder| folder.join(".cargo/config.toml"))
+        .filter_map(|path| std::fs::read_to_string(path).ok())
+        .find_map(|text| {
+            let config: toml::Table = toml::from_str(&text).ok()?;
+            let target = config.get("build")?.get("target")?.as_str()?;
+            Some(target.to_string())
+        })
 }
 
 #[cfg(test)]

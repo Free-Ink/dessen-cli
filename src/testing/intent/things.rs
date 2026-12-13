@@ -11,10 +11,8 @@ use crate::testing::trace::Frame;
 pub fn things(frame: &Frame) -> Vec<Thing> {
     const FONTS: [&str; 3] = ["small", "body", "title"];
     let mut all: Vec<Thing> = Vec::new();
-    for text in frame.texts() {
-        if text.words().width <= 0 {
-            continue;
-        }
+    for shown in frame.shown_texts() {
+        let text = shown.op;
         let font = usize::try_from(text.font)
             .ok()
             .and_then(|index| FONTS.get(index))
@@ -27,7 +25,7 @@ pub fn things(frame: &Frame) -> Vec<Thing> {
         all.push(Thing {
             kind: "text".into(),
             label: text.text.clone(),
-            rect: text.words(),
+            rect: shown.words,
             props: vec![("font".into(), font), ("bold".into(), bold.into())],
             ..Thing::default()
         });

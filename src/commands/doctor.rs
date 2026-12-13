@@ -1,32 +1,51 @@
 //! `dsn doctor`: are the programs dsn runs where it can find them? (The
 //! dessen runtime the tests run apps on is built into dsn.)
 
+use std::path::Path;
 use std::process::ExitCode;
-
-use anyhow::Result;
 
 use crate::commands::failed_if;
 use crate::findings::Findings;
 use crate::settings::Settings;
-use crate::{settings, tools};
+use crate::settings::files::{Layer, Layers};
+use crate::tools;
 
-pub fn run() -> Result<ExitCode> {
-    let settings = Settings::load()?;
-    let found = check(&settings);
+pub fn run(folder: &Path) -> ExitCode {
+    let mut found = Findings::default();
+    let settings = match Layers::load(folder) {
+        Ok(layers) => {
+            if let Some(project) = &layers.project {
+                settings_file(&mut found, "app", project);
+            }
+            settings_file(&mut found, "global", &layers.global);
+            layers.merged()
+        }
+        Err(problem) => {
+            found.error(
+                format!("{problem:#}"),
+                "fix the file, or set DSN_CONFIG to another one",
+            );
+            Settings::default()
+        }
+    };
+    check(&settings, &mut found);
     found.print(&format!("dsn {}", env!("CARGO_PKG_VERSION")));
-    Ok(failed_if(found.has_errors()))
+    failed_if(found.has_errors())
 }
 
-fn check(settings: &Settings) -> Findings {
-    let mut findings = Findings::default();
-    match settings::path() {
-        Ok(path) if path.is_file() => findings.good(format!("settings: {}", path.display())),
-        Ok(path) => findings.good(format!(
-            "settings: none yet ({} once `dsn config set` writes one)",
-            path.display()
-        )),
-        Err(problem) => findings.error(problem.to_string(), "set DSN_CONFIG to a file"),
+/// One settings file: there, or where `dsn config set` would write it.
+fn settings_file(findings: &mut Findings, which: &str, layer: &Layer) {
+    let file = layer.file.display();
+    if layer.file.is_file() {
+        findings.good(format!("{which} settings: {file}"));
+    } else {
+        findings.good(format!(
+            "{which} settings: none yet ({file} once `dsn config set` writes one)"
+        ));
     }
+}
+
+fn check(settings: &Settings, findings: &mut Findings) {
     for program in ["cargo", "rustup"] {
         match tools::on_path(program) {
             Some(path) => findings.good(format!("{program}: {}", path.display())),
@@ -40,9 +59,8 @@ fn check(settings: &Settings) -> Findings {
         "runtime: dessen {}, built in",
         crate::runtime::version()
     ));
-    emulator(settings, &mut findings);
-    firmware(settings, &mut findings);
-    findings
+    emulator(settings, findings);
+    firmware(settings, findings);
 }
 
 fn emulator(settings: &Settings, findings: &mut Findings) {

@@ -17,8 +17,7 @@ pub struct Options {
     pub width: u16,
     pub height: u16,
     /// What the board has.
-    pub touch: bool,
-    pub buttons: bool,
+    pub board: Board,
     /// The manifest whose `"requires"` the board must meet; `None`: a
     /// `manifest.json` beside the image, if there is one.
     pub manifest: Option<PathBuf>,
@@ -42,15 +41,19 @@ pub struct Options {
 }
 
 impl Options {
-    /// The screen tests' world: 800×480, touch and buttons, seed 7, the clock
+    /// The screen tests' world: 800×480, touch, buttons and PSRAM (as an X4
+    /// Pro, so an app that requires `psram` runs), seed 7, the clock
     /// stopped at 1764000000 (2025-11-24 16:00 UTC), pictures, no storage.
     pub fn new(image: impl Into<PathBuf>) -> Options {
         Options {
             image: image.into(),
             width: 800,
             height: 480,
-            touch: true,
-            buttons: true,
+            board: Board {
+                touch: true,
+                buttons: true,
+                psram: true,
+            },
             manifest: None,
             seed: 7,
             now: 1_764_000_000,
@@ -60,6 +63,15 @@ impl Options {
             paint: None,
         }
     }
+}
+
+/// What a board has, for the manifest's `"requires"`: PSRAM lets an app that
+/// requires `psram` run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Board {
+    pub touch: bool,
+    pub buttons: bool,
+    pub psram: bool,
 }
 
 /// The areas painted before a run, as the runner's `DESSEN_PAINT="<heap

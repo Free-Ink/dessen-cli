@@ -7,7 +7,11 @@ pub mod changelog;
 pub mod check;
 pub mod check_update;
 pub mod config;
+pub mod device;
 pub mod doctor;
+pub mod flash;
+pub mod install;
+pub mod monitor;
 pub mod new;
 pub mod report;
 pub mod run;
@@ -29,8 +33,12 @@ pub fn dispatch(cli: Cli) -> Result<ExitCode> {
         Command::Report(arguments) => report::run(&folder, &arguments),
         Command::Test(arguments) => test::run(&folder, &arguments),
         Command::Run(arguments) => run::run(&folder, arguments),
-        Command::Doctor => doctor::run(),
-        Command::Config(arguments) => config::run(arguments),
+        Command::Flash(arguments) => flash::run(&folder, &arguments),
+        Command::Device(arguments) => device::run(&folder, &arguments),
+        Command::Install(arguments) => install::run(&folder, &arguments),
+        Command::Monitor(arguments) => monitor::run(&folder, &arguments),
+        Command::Doctor => Ok(doctor::run(&folder)),
+        Command::Config(arguments) => config::run(&folder, arguments),
         Command::Changelog(arguments) => changelog::run(&folder, arguments),
         Command::CheckUpdate => check_update::run(),
         Command::SelfUpdate(arguments) => self_update::run(&arguments),

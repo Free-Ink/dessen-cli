@@ -110,7 +110,7 @@ pub fn text(peaks: &[Peak], footprint: &Footprint, keys: &str) -> String {
     for peak in peaks {
         let heap_part = match heap {
             Some(arena) => format!("heap {} of {}", bytes(peak.heap), bytes(arena)),
-            None => "no dessen::heap!".to_string(),
+            None => "no heap!".to_string(),
         };
         let _ = writeln!(
             text,

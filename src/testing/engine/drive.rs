@@ -13,24 +13,45 @@ pub(super) fn middle_of(rect: &Rect) -> (i32, i32) {
     (rect.left + rect.width / 2, rect.top + rect.height / 2)
 }
 
+/// Where `@label` taps: the shown part of the drawn text that reads `label`
+/// (words a clip hides can't be tapped), else a button
+/// the app reports by that name (an icon button draws no words, so its name
+/// is only in the report). The last drawn or reported is on top.
 pub(super) fn find_label(frame: &Frame, label: &str) -> Result<(i32, i32), String> {
     let mut shown = BTreeSet::new();
     let mut hit = None;
-    for text in frame.texts() {
-        shown.insert(text.text.clone());
-        if text.text == label {
-            hit = Some(text); // the last drawn is on top
+    for text in frame.shown_texts() {
+        shown.insert(text.op.text.clone());
+        if text.op.text == label {
+            hit = Some(text.words);
         }
     }
-    let Some(hit) = hit else {
-        let shown: Vec<String> = shown.into_iter().collect();
-        return Err(format!(
-            "no text {} on screen; it shows {}",
-            repr(label),
-            repr_list(&shown)
-        ));
-    };
-    Ok(middle_of(&hit.words()))
+    if let Some(words) = hit {
+        return Ok(middle_of(&words));
+    }
+    let mut named = BTreeSet::new();
+    let mut button = None;
+    for report in frame
+        .reports
+        .iter()
+        .filter(|report| report.kind == "button")
+    {
+        named.insert(report.label.clone());
+        if report.label == label {
+            button = Some(report);
+        }
+    }
+    if let Some(button) = button {
+        return Ok(middle_of(&button.rect));
+    }
+    let shown: Vec<String> = shown.into_iter().collect();
+    let named: Vec<String> = named.into_iter().collect();
+    Err(format!(
+        "no text or button {} on screen; it shows {} and reports buttons {}",
+        repr(label),
+        repr_list(&shown),
+        repr_list(&named)
+    ))
 }
 
 /// The back arrow in the bar (above `bar`): three 3 px strokes, or else the

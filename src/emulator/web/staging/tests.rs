@@ -52,6 +52,7 @@ fn the_card_holds_the_plugin_folder_and_opens_the_app() {
         open_app: true,
         window: true,
         turbo: false,
+        wifi: false,
         steps: Vec::new(),
     };
     let image = folder.join("card.img");
@@ -62,13 +63,17 @@ fn the_card_holds_the_plugin_folder_and_opens_the_app() {
     assert_eq!(read("/plugins/word-game/art/tiles.bin"), b"tiles");
     let settings = String::from_utf8(read("/.crosspoint/settings.json")).unwrap();
     assert!(settings.contains("\"customHomeApp\":\"/plugins/word-game/app.bin\""));
+    assert!(card.read("/.crosspoint/wifi.json").unwrap().is_none());
 
     let only_put = Launch {
         open_app: false,
+        wifi: true,
         ..launch
     };
     write_card(&project, &plugin, &only_put, &image).unwrap();
     let card = Card::from_image(&image).unwrap();
     assert!(card.read("/.crosspoint/settings.json").unwrap().is_none());
+    let wifi = String::from_utf8(card.read("/.crosspoint/wifi.json").unwrap().unwrap()).unwrap();
+    assert!(wifi.contains("\"lastConnectedSsid\":\"PICSimLabWifi\""));
     std::fs::remove_dir_all(&folder).unwrap();
 }

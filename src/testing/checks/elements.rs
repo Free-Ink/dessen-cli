@@ -14,17 +14,15 @@ pub type ElementKey = (String, String);
 
 pub type Elements = BTreeMap<ElementKey, Vec<Rect>>;
 
-/// What a reader sees and a test can name: every text where its words land,
-/// and every button, keyed by kind and label.
+/// What a reader sees and a test can name: every text where its words show
+/// (inside the clip it was drawn under), and every button, keyed by kind and
+/// label.
 pub fn elements(frame: &Frame) -> Elements {
     let mut out = Elements::new();
-    for text in frame.texts() {
-        let words = text.words();
-        if words.width > 0 {
-            out.entry(("text".into(), text.text.clone()))
-                .or_default()
-                .push(words);
-        }
+    for shown in frame.shown_texts() {
+        out.entry(("text".into(), shown.op.text.clone()))
+            .or_default()
+            .push(shown.words);
     }
     for capsule in capsules(frame) {
         out.entry(("button".into(), capsule.label))

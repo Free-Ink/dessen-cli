@@ -73,12 +73,19 @@ pub(super) fn live_checks(
     let report = options.standards;
     let dimensions = parse_size(size).unwrap_or((0, 0));
     let problems = &mut outcome.problems;
+    // The runner's words: the message, or the size the heap could not give.
+    if let Some(panic) = result.panic() {
+        problems.push(panic.to_string());
+    }
     match result.frames.last() {
         Some(last) if !result.png.is_empty() => {
-            if !walk.expect.is_empty() && !last.texts().any(|text| text.text.contains(&walk.expect))
+            let texts = last.shown_texts();
+            if !walk.expect.is_empty()
+                && !texts.iter().any(|text| text.op.text.contains(&walk.expect))
             {
                 // the walk did not reach the screen it is for: a tap that missed
-                let shown: BTreeSet<&str> = last.texts().map(|text| text.text.as_str()).collect();
+                let shown: BTreeSet<&str> =
+                    texts.iter().map(|text| text.op.text.as_str()).collect();
                 let shown: Vec<&str> = shown.into_iter().collect();
                 problems.push(format!(
                     "did not reach its screen: no text with {} on it (it shows {})",

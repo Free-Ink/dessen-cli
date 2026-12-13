@@ -112,6 +112,27 @@ fn the_screen_and_fit_rules() {
         ),
         Vec::<String>::new()
     );
+    // A row a scroll view cuts: only what lands inside its clip counts.
+    assert_eq!(
+        check_screen(
+            &Frame::new(vec![op("clip 0,68 480x692"), fill(398, 760, 62, 42)]),
+            SCREEN,
+            &run,
+            false
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        check_screen(
+            &Frame::new(vec![op("clip 0,68 480x9999"), fill(398, 760, 62, 42)]),
+            SCREEN,
+            &run,
+            false
+        )
+        .len(),
+        1,
+        "a clip past the screen's edge lets it land off the screen"
+    );
     assert_eq!(
         check_fit(
             &Frame::new(vec![text(0, 0, 50, "Small", 17)]),
@@ -314,12 +335,74 @@ fn a_capsule_is_rounded_by_about_half_its_height_and_solid_only_in_ink() {
         line(20, 20, 20, "Go"),
     ]));
     assert_eq!(found.len(), 1);
-    // A rounded fill in grey (c1) is a button, but not the primary one.
+    // A rounded fill in white (c1) is a button, but not the primary one.
     let found = capsules(&Frame::new(vec![
         op("fill 10,10 80x40 c1 r20/15"),
         line(20, 20, 20, "Go"),
     ]));
     assert!(found.len() == 1 && !found[0].solid);
+}
+
+#[test]
+fn a_solid_button_in_a_grey_highlight_is_one_button() {
+    // The highlight round a solid button: light grey (c2), 7 px out, a capsule too.
+    let frame = Frame::new(vec![
+        op("fill 3,93 94x64 c2 r32/15"),
+        op("fill 10,100 80x50 c4 r25/15"),
+        line(30, 116, 40, "Retry"),
+    ]);
+    let found = capsules(&frame);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].solid && found[0].label == "Retry");
+    assert_eq!(found[0].rect, Rect::new(10, 100, 80, 50));
+    let buttons = elements(&frame);
+    assert_eq!(buttons[&("button".into(), "Retry".into())].len(), 1);
+    let run = tall_run();
+    assert_eq!(
+        check_taps(&frame, SCREEN, &run, false),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        check_actions(&frame, SCREEN, &run, false),
+        Vec::<String>::new()
+    );
+}
+
+#[test]
+fn an_outlined_tag_on_a_grey_highlight_is_one_bordered_button() {
+    // The highlight behind an outlined control: in its shape, offset 0.
+    let found = capsules(&Frame::new(vec![
+        op("fill 10,10 90x40 c2 r20/15"),
+        op("stroke 10,10 90x40 w2 c4 r20/15"),
+        line(20, 20, 60, "Space Opera"),
+    ]));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(!found[0].solid && found[0].label == "Space Opera");
+    assert_eq!(found[0].rect, Rect::new(10, 10, 90, 40));
+}
+
+#[test]
+fn a_grey_highlight_alone_is_no_button() {
+    // A focused plain tag: a 24 px grey capsule behind its words, no outline.
+    let frame = Frame::new(vec![
+        op("fill 198,359 91x24 c2 r12/15"),
+        line(206, 362, 75, "Space Opera"),
+    ]);
+    assert_eq!(capsules(&frame), Vec::new());
+    assert_eq!(
+        check_taps(&frame, SCREEN, &tall_run(), false),
+        Vec::<String>::new()
+    );
+    // Only a solid light-grey rounded fill is a highlight: a dithered one (a
+    // scrim), a dark grey one and a light-grey outline are buttons, as before.
+    for other in [
+        "fill 198,359 91x24 c2 d r12/15",
+        "fill 198,359 91x24 c3 r12/15",
+        "stroke 198,359 91x24 w2 c2 r12/15",
+    ] {
+        let found = capsules(&Frame::new(vec![op(other), line(206, 362, 75, "Tag")]));
+        assert_eq!(found.len(), 1, "{other}");
+    }
 }
 
 #[test]

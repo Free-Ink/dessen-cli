@@ -13,6 +13,7 @@ use crate::compile::{CargoOptions, card_folder};
 use crate::emulator::{Board, Launch, desktop, web};
 use crate::project::{Project, manifest};
 use crate::settings::Settings;
+use crate::settings::files::Layers;
 use crate::{compile, tools};
 
 #[derive(Args)]
@@ -24,6 +25,10 @@ pub struct Arguments {
     /// The firmware: a build folder or a firmware .bin (default: the settings' firmware.<board>)
     #[arg(long, value_name = "PATH")]
     firmware: Option<PathBuf>,
+    /// Keep --firmware as the board's firmware in the app's dsn.toml, so the
+    /// next `dsn run --board` finds it (as `dsn config set firmware.<board>` does)
+    #[arg(long, requires = "firmware")]
+    save: bool,
     /// The SD card image to start from; the run uses a copy (default: the settings' run.card, else a blank card)
     #[arg(long, value_name = "IMAGE")]
     card: Option<PathBuf>,
@@ -36,6 +41,13 @@ pub struct Arguments {
     /// Fast peripherals: quicker, but without the device's timing
     #[arg(long)]
     turbo: bool,
+    /// Wi-Fi on, with eink-qemu's network saved on the card so the app joins
+    /// it (the default, unless the settings' run.wifi is false)
+    #[arg(long, overrides_with = "no_wifi")]
+    wifi: bool,
+    /// Wi-Fi off: how the app does without a network
+    #[arg(long, overrides_with = "wifi")]
+    no_wifi: bool,
     /// The eink-qemu command-line tool (default: the settings' emulator, eink-qemu on the PATH, or the macOS app)
     #[arg(long, value_name = "PATH", conflicts_with = "web")]
     emulator: Option<PathBuf>,
@@ -51,10 +63,24 @@ pub struct Arguments {
 
 pub fn run(folder: &Path, arguments: Arguments) -> Result<ExitCode> {
     let project = Project::find(folder)?;
-    let settings = Settings::load()?;
+    let mut layers = Layers::load(&project.root)?;
+    let settings = layers.merged();
     let board = pick_board(arguments.board, &settings)?;
+    if !board.emulated() {
+        bail!(
+            "eink-qemu has no {} to run: dsn flash --board {} puts the firmware on the reader",
+            board.name(),
+            board.name()
+        );
+    }
+    let wifi = if arguments.wifi || arguments.no_wifi {
+        arguments.wifi
+    } else {
+        settings.run.wifi.unwrap_or(true)
+    };
     let emulator = pick_emulator(&arguments, &settings)?;
     let firmware = match arguments.firmware {
+        Some(firmware) if arguments.save => save_firmware(&mut layers, board, &firmware)?,
         Some(firmware) => firmware,
         None => firmware_of(board, &settings)?,
     };
@@ -68,6 +94,7 @@ pub fn run(folder: &Path, arguments: Arguments) -> Result<ExitCode> {
         open_app: !arguments.no_open,
         window: !arguments.headless,
         turbo: arguments.turbo,
+        wifi,
         steps: arguments.steps,
     };
     let code = match emulator {
@@ -99,7 +126,7 @@ fn pick_emulator(arguments: &Arguments, settings: &Settings) -> Result<Option<Pa
 
 /// The board named, else the settings' run.board, else the only board with
 /// firmware.
-fn pick_board(named: Option<Board>, settings: &Settings) -> Result<Board> {
+pub(crate) fn pick_board(named: Option<Board>, settings: &Settings) -> Result<Board> {
     if let Some(board) = named {
         return Ok(board);
     }
@@ -117,14 +144,25 @@ fn pick_board(named: Option<Board>, settings: &Settings) -> Result<Board> {
     Board::from_str(&name, true).map_err(|_| anyhow!("{name} is not a board"))
 }
 
-fn firmware_of(board: Board, settings: &Settings) -> Result<PathBuf> {
+/// `--save`: writes the board's firmware into the app's settings before the
+/// run, so a run that fails still leaves it kept.
+pub(crate) fn save_firmware(layers: &mut Layers, board: Board, firmware: &Path) -> Result<PathBuf> {
+    let layer = layers.target(false);
+    layer.settings.set_firmware(board.name(), firmware)?;
+    layer.save()?;
+    println!("firmware.{} set in {}", board.name(), layer.file.display());
+    Ok(layer.settings.firmware[board.name()].clone())
+}
+
+pub(crate) fn firmware_of(board: Board, settings: &Settings) -> Result<PathBuf> {
     settings
         .firmware
         .get(board.name())
         .cloned()
         .with_context(|| {
             format!(
-                "no firmware for {name}: --firmware PATH, or dsn config set firmware.{name} PATH \
+                "no firmware for {name} in the app's dsn.toml or the global settings: \
+                 --firmware PATH (with --save to keep it), or dsn config set firmware.{name} PATH \
                  (a CrossPoint build with dessen apps)",
                 name = board.name()
             )

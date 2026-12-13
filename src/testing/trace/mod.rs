@@ -25,6 +25,16 @@ impl Rect {
             height,
         }
     }
+
+    /// The part of this box inside `bounds`; no width or no height when
+    /// they don't meet.
+    pub fn within(&self, bounds: &Rect) -> Rect {
+        let left = self.left.max(bounds.left);
+        let top = self.top.max(bounds.top);
+        let right = (self.left + self.width).min(bounds.left + bounds.width);
+        let bottom = (self.top + self.height).min(bounds.top + bounds.height);
+        Rect::new(left, top, (right - left).max(0), (bottom - top).max(0))
+    }
 }
 
 /// One draw call: its kind, its bounding box, and what else it said.
@@ -41,6 +51,8 @@ pub struct Op {
     pub width: i32,
     pub radius: i32,
     pub color: i32,
+    /// Drawn as a dither (`d`): a scrim, not a solid grey.
+    pub dithered: bool,
     pub font: i32,
 }
 
@@ -83,6 +95,15 @@ impl Described {
     }
 }
 
+/// A text as a reader sees it: its draw call, where that call is in the
+/// frame, and where its words show inside the clip.
+#[derive(Clone, Copy, Debug)]
+pub struct Shown<'frame> {
+    pub index: usize,
+    pub op: &'frame Op,
+    pub words: Rect,
+}
+
 /// What one refresh put on the panel.
 #[derive(Clone, Debug, Default)]
 pub struct Frame {
@@ -103,6 +124,29 @@ impl Frame {
 
     pub fn texts(&self) -> impl Iterator<Item = &Op> {
         self.ops.iter().filter(|op| op.kind == "text")
+    }
+
+    /// Every text a reader can see, with where in the draw calls it is and
+    /// where its words show: cut to the clip in force when it was drawn.
+    /// A text the clip hides entirely, or with no words, is left out.
+    pub fn shown_texts(&self) -> Vec<Shown<'_>> {
+        let mut clip: Option<Rect> = None;
+        let mut out = Vec::new();
+        for (index, op) in self.ops.iter().enumerate() {
+            if op.kind == "clip" {
+                clip = Some(op.rect);
+                continue;
+            }
+            if op.kind != "text" {
+                continue;
+            }
+            let words = op.words();
+            let words = clip.map_or(words, |bounds| words.within(&bounds));
+            if words.width > 0 && words.height > 0 {
+                out.push(Shown { index, op, words });
+            }
+        }
+        out
     }
 }
 
@@ -143,6 +187,14 @@ impl Run {
             .and_then(|index| self.line_heights.get(index))
             .copied()
             .unwrap_or(self.line_heights[0])
+    }
+
+    /// Why the app panicked, as the runner says it (`app panicked: out of
+    /// memory: 1024 bytes`), when it did.
+    pub fn panic(&self) -> Option<&str> {
+        self.err
+            .lines()
+            .find(|line| line.starts_with("app panicked"))
     }
 
     /// How the run ended: its notes, a fault, an exit code, or waiting.

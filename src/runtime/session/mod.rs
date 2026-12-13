@@ -99,8 +99,9 @@ impl Session {
             seed: options.seed,
             width,
             height,
-            has_touch: options.touch.into(),
-            has_buttons: options.buttons.into(),
+            has_touch: options.board.touch.into(),
+            has_buttons: options.board.buttons.into(),
+            has_psram: options.board.psram.into(),
             pictures: options.pictures.into(),
         };
         let live = Live::claim()?;

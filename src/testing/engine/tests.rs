@@ -75,3 +75,126 @@ fn back_is_the_arrow_drawn_or_else_the_way_back_reported() {
     ];
     assert!(find_back(&other, 200).is_err());
 }
+
+#[test]
+fn a_label_is_drawn_text_or_else_a_reported_button_name() {
+    use crate::testing::checks::tests::op;
+    use crate::testing::engine::drive::find_label;
+    use crate::testing::trace::Frame;
+    use crate::testing::trace::described::parse_described;
+
+    // An icon button draws no words: its name is only in the report.
+    let mut icons = Frame::new(vec![op("line 22,30 - 40,30 w1 c4")]);
+    icons.reports = vec![
+        parse_described("describe 400,8 50x50 button style=icon | Search").unwrap(),
+        parse_described("describe 340,8 50x50 button style=icon | Add").unwrap(),
+    ];
+    assert_eq!(find_label(&icons, "Search"), Ok((425, 33)));
+    assert_eq!(find_label(&icons, "Add"), Ok((365, 33)));
+
+    // Drawn text wins over a reported name.
+    let mut both = icons.clone();
+    both.ops.push(op(
+        "text 10,100 80x20 f0 left c4 m1 ink 10,100 80x20 | Search",
+    ));
+    assert_eq!(find_label(&both, "Search"), Ok((50, 110)));
+
+    // Neither: the error names what is there.
+    let missing = find_label(&icons, "Next").unwrap_err();
+    assert!(
+        missing.contains("Search") && missing.contains("Add"),
+        "{missing}"
+    );
+}
+
+#[test]
+fn a_label_a_clip_hides_is_not_tapped() {
+    use crate::testing::checks::tests::op;
+    use crate::testing::engine::drive::find_label;
+    use crate::testing::trace::Frame;
+
+    let frame = Frame::new(vec![
+        op("clip 0,100 480x200"),
+        op("text 10,90 80x20 f0 left c4 m1 ink 10,90 80x20 | Cut"),
+        op("text 10,400 80x20 f0 left c4 m1 ink 10,400 80x20 | Hidden"),
+    ]);
+    assert_eq!(find_label(&frame, "Cut"), Ok((50, 105)), "the shown part");
+    assert!(find_label(&frame, "Hidden").is_err());
+}
+
+/// Two scenario files of one app share its golden folder: an update from
+/// either, run alone or one after the other as `dsn test --update` runs them,
+/// keeps the other's goldens and walks.txt lines. A file of another app
+/// beside them adds nothing.
+#[test]
+fn an_update_from_one_scenario_file_keeps_the_others_goldens() {
+    use std::fs;
+
+    use crate::testing::goldens::{Drawn, Goldens};
+    use crate::testing::spec::read_spec;
+
+    let folder = std::env::temp_dir().join(format!("dessen-test-two-files-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    let files = [
+        (
+            "browse.scenarios",
+            "app = demo\nwalk root :\nwalk help : c\n",
+        ),
+        ("long.scenarios", "app = demo\nwalk end : n\n"),
+        ("other.scenarios", "app = other\nwalk stray :\n"),
+    ];
+    for (name, text) in files {
+        fs::write(folder.join(name), text).unwrap();
+    }
+    let spec = |name: &str| read_spec(&folder.join(name).to_string_lossy()).unwrap();
+    let (browse, long) = (spec("browse.scenarios"), spec("long.scenarios"));
+    let drawn = |walk: &str| Drawn {
+        png: walk.as_bytes().to_vec(),
+        elements: format!("{walk}\n"),
+        ending: "waiting".into(),
+    };
+    for (spec, walks) in [
+        (&browse, &["root", "help"][..]),
+        (&long, &["end"]),
+        (&browse, &["root", "help"]),
+    ] {
+        let mut goldens = Goldens::open(&spec.golden_root(), &spec.app);
+        for walk in walks {
+            goldens.record(walk, drawn(walk));
+        }
+        goldens
+            .save(&super::golden_walks(spec), true, "0.1.0")
+            .unwrap();
+    }
+
+    let goldens = Goldens::open(&browse.golden_root(), "demo");
+    let lines: Vec<String> = goldens
+        .index
+        .iter()
+        .map(|entry| format!("{} {} {}", entry.walk, entry.screen, entry.ending))
+        .collect();
+    assert_eq!(
+        lines,
+        ["root root waiting", "help help waiting", "end end waiting"]
+    );
+    let mut kept: Vec<String> = fs::read_dir(goldens.dir())
+        .unwrap()
+        .map(|file| file.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    kept.sort();
+    assert_eq!(
+        kept,
+        [
+            "end.elements",
+            "end.png",
+            "help.elements",
+            "help.png",
+            "root.elements",
+            "root.png",
+            "version",
+            "walks.txt"
+        ]
+    );
+    let _ = fs::remove_dir_all(&folder);
+}

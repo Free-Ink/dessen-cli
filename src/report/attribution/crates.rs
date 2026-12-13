@@ -6,7 +6,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result};
 
-use crate::project::{Project, TARGET};
+use crate::project::Project;
 use crate::tools;
 
 /// The crates of the toolchain's library (`/rustc/<hash>/library/core/…`)
@@ -53,7 +53,7 @@ impl Crates {
             "--format-version",
             "1",
             "--filter-platform",
-            TARGET,
+            &project.target,
         ]);
         for variable in ["CARGO", "RUSTC", "RUSTUP_TOOLCHAIN", "CARGO_TARGET_DIR"] {
             cargo.env_remove(variable);

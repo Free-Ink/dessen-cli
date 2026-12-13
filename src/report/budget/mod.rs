@@ -1,6 +1,6 @@
 //! An app's memory budget, `[package.metadata.dessen.budget]` in its
 //! Cargo.toml, and what is held against it: the memory the image asks for
-//! (which is never past the ceiling, `crate::report::boards::CEILING`), its
+//! (which is never past its ceiling, `crate::report::boards::ceiling`), its
 //! code, and the most heap and stack one step of its walks used, each within
 //! its budget plus the slack. The heap and
 //! stack an app sets aside (`dessen::heap!`, `dessen::stack!`) are held to
@@ -96,17 +96,11 @@ pub fn judge(budget: Option<&Budget>, measured: &Measured, findings: &mut Findin
     }
     if let Some(peak) = measured.heap_peak {
         let room_now = measured.heap_room.unwrap_or(0);
-        room(
-            "dessen::heap!",
-            room_now,
-            peak,
-            measured.test_heap_peak,
-            findings,
-        );
+        room("heap!", room_now, peak, measured.test_heap_peak, findings);
     }
     if let Some(peak) = measured.stack_peak {
         room(
-            "dessen::stack!",
+            "stack!",
             measured.stack_room,
             peak,
             measured.test_stack_peak,

@@ -1,4 +1,5 @@
-//! CrossPoint's settings on the card: plugins on, and the app as the Home screen.
+//! CrossPoint's settings on the card: plugins on, the app as the Home
+//! screen, and eink-qemu's network saved so the app can join it.
 
 use std::path::Path;
 use std::process::Command;
@@ -8,6 +9,24 @@ use serde_json::{Map, Value};
 
 use crate::emulator::Launch;
 use crate::project::Project;
+
+/// Where CrossPoint keeps the networks it has joined.
+pub const WIFI_PATH: &str = "/.crosspoint/wifi.json";
+
+/// eink-qemu's network (open, no password), as CrossPoint saves a network it
+/// has joined, and the one it joined last: `wifi_connect` joins it with
+/// nothing to set up. It replaces the card's own list on the run's copy: a
+/// reader's saved passwords are tied to that reader and its networks are not
+/// in the emulator.
+#[must_use]
+pub fn emulated_wifi() -> String {
+    let network = "PICSimLabWifi";
+    serde_json::json!({
+        "lastConnectedSsid": network,
+        "credentials": [{ "ssid": network, "password_obf": "", "password_len": 0 }],
+    })
+    .to_string()
+}
 
 /// `/.crosspoint/settings.json` with the app as the Home screen and plugins
 /// on: the card's own settings, if it has some, with those two changed.

@@ -4,24 +4,32 @@
 use crate::testing::checks::Size;
 use crate::testing::checks::geometry::{at, inside, overlaps};
 use crate::testing::text::repr::repr;
-use crate::testing::trace::{Frame, Op, Rect, Run};
+use crate::testing::trace::{Frame, Rect, Run};
 
 // ---- the rules ----------------------------------------------------------------
 
 pub fn check_screen(frame: &Frame, size: Size, _: &Run, _: bool) -> Vec<String> {
-    frame
-        .ops
-        .iter()
-        .filter(|op| {
-            let rect = &op.rect;
-            op.kind != "clip"
-                && (rect.left < 0
-                    || rect.top < 0
-                    || rect.left + rect.width > size.0
-                    || rect.top + rect.height > size.1)
-        })
-        .map(|op| format!("off the screen: {}", op.line))
-        .collect()
+    let mut clip: Option<Rect> = None;
+    let mut out = Vec::new();
+    for op in &frame.ops {
+        if op.kind == "clip" {
+            clip = Some(op.rect);
+            continue;
+        }
+        // What lands: the part inside the clip in force, as a panel draws it.
+        let rect = clip.map_or(op.rect, |bounds| op.rect.within(&bounds));
+        if rect.width <= 0 || rect.height <= 0 {
+            continue;
+        }
+        if rect.left < 0
+            || rect.top < 0
+            || rect.left + rect.width > size.0
+            || rect.top + rect.height > size.1
+        {
+            out.push(format!("off the screen: {}", op.line));
+        }
+    }
+    out
 }
 
 pub fn check_fit(frame: &Frame, _: Size, run: &Run, _: bool) -> Vec<String> {
@@ -38,28 +46,11 @@ pub fn check_fit(frame: &Frame, _: Size, run: &Run, _: bool) -> Vec<String> {
     out
 }
 
-/// A text drawn in a frame: where in the draw calls, the call, and where its words land.
-pub(super) struct Placed<'frame> {
-    pub(super) index: usize,
-    pub(super) op: &'frame Op,
-    pub(super) words: Rect,
-}
-
-/// Every text's words inside the screen's width, and no two on top of each
-/// other, unless a fill drawn between them hides the first (a dialog over the
-/// screen it opened from).
+/// Every text's shown words inside the screen's width, and no two on top of
+/// each other, unless a fill drawn between them hides the first (a dialog over
+/// the screen it opened from). Words a clip hides don't count.
 pub fn check_text(frame: &Frame, size: Size, _: &Run, _: bool) -> Vec<String> {
-    let texts: Vec<Placed> = frame
-        .ops
-        .iter()
-        .enumerate()
-        .filter(|(_, op)| op.kind == "text" && op.words().width > 0)
-        .map(|(index, op)| Placed {
-            index,
-            op,
-            words: op.words(),
-        })
-        .collect();
+    let texts = frame.shown_texts();
     let mut out = Vec::new();
     for placed in &texts {
         let words = &placed.words;

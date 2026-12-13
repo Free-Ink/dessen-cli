@@ -5,7 +5,10 @@ use std::path::PathBuf;
 
 use clap::{Parser, Subcommand};
 
-use crate::commands::{build, changelog, check, config, new, report, run, self_update, test};
+use crate::commands::{
+    build, changelog, check, config, device, flash, install, monitor, new, report, run,
+    self_update, test,
+};
 
 /// Make, check, build, test and run dessen apps.
 ///
@@ -44,6 +47,13 @@ pub enum Command {
     Run(run::Arguments),
     /// Write a reader's firmware over USB (X3, X4, X4 Pro, EEGO A4, Sticky, Picco)
     Flash(flash::Arguments),
+    /// What the readers on USB are; back up, restore or watch one
+    Device(device::Arguments),
+    /// Build the app (as `dsn build` does) and put it on the reader's card, mounted here
+    /// (its USB Drive, or the card itself)
+    Install(install::Arguments),
+    /// Show a reader's log over USB until Ctrl-C, with a crash's addresses named
+    Monitor(monitor::Arguments),
     /// Check that the programs dsn runs are installed
     Doctor,
     /// Show or change dsn's settings: emulator, firmware per board

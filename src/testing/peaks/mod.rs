@@ -3,6 +3,7 @@
 //! step's heap, stack and instructions are its own. Steps are grouped by the
 //! screen they end on, named by its bar's title.
 
+mod progress;
 pub mod screens;
 pub mod text;
 
@@ -15,6 +16,7 @@ use crate::project::Project;
 use crate::report::footprint::Footprint;
 use crate::report::peaks::{heap_room, paint};
 use crate::testing::engine::steps::{Images, Step, walk_steps};
+use crate::testing::peaks::progress::Progress;
 use crate::testing::peaks::screens::screen_title;
 use crate::testing::spec::lines::parse_size;
 use crate::testing::spec::read_spec;
@@ -107,9 +109,12 @@ pub fn measure(
         labels: labels.as_deref(),
     };
     let painted = paint(footprint);
-    let mut walks = Vec::new();
-    for file in files {
-        let spec = read_spec(&file.to_string_lossy()).map_err(anyhow::Error::msg)?;
+    let specs = files
+        .iter()
+        .map(|file| read_spec(&file.to_string_lossy()).map_err(anyhow::Error::msg))
+        .collect::<Result<Vec<_>>>()?;
+    let mut runs = Vec::new();
+    for spec in &specs {
         for walk in &spec.walks {
             if selection
                 .walk
@@ -119,20 +124,26 @@ pub fn measure(
                 continue;
             }
             for size in &walk.sizes {
-                if !selection.sizes.is_empty() && !selection.sizes.contains(size) {
-                    continue;
+                if selection.sizes.is_empty() || selection.sizes.contains(size) {
+                    runs.push((spec, walk, size));
                 }
-                let dimensions = parse_size(size).unwrap_or((0, 0));
-                let steps = walk_steps(&root, &spec, walk, &images, dimensions, painted).map_err(
-                    |problem| anyhow::anyhow!("{}/{}@{size}: {problem}", spec.app, walk.name),
-                )?;
-                walks.push(walk_peaks(&spec.app, &walk.name, size, &steps));
             }
         }
     }
-    if walks.is_empty() {
+    if runs.is_empty() {
         bail!("no walk is left to measure: see --walk and --sizes");
     }
+    let mut progress = Progress::start(runs.len());
+    let mut walks = Vec::new();
+    for (done, (spec, walk, size)) in runs.into_iter().enumerate() {
+        let label = format!("{}/{}@{size}", spec.app, walk.name);
+        progress.show(done, &label);
+        let dimensions = parse_size(size).unwrap_or((0, 0));
+        let steps = walk_steps(&root, spec, walk, &images, dimensions, painted)
+            .map_err(|problem| anyhow::anyhow!("{label}: {problem}"))?;
+        walks.push(walk_peaks(&spec.app, &walk.name, size, &steps));
+    }
+    progress.finish();
     Ok(summarize(heap_room(footprint), footprint.stack, walks))
 }
 

@@ -1,16 +1,20 @@
-//! dsn's settings, kept between runs in `~/.config/dsn/config.toml`: where the
-//! emulator and each board's firmware are.
+//! dsn's settings, kept between runs: where the emulator, each board's
+//! firmware and the card to start from are. An app's own file (`dsn.toml` or
+//! `.dsn.toml`) comes before the global `~/.config/dsn/config.toml`, key by
+//! key: `files` says where they are and how they add up.
+
+pub mod files;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Result, bail};
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 use crate::emulator::Board;
 
-#[derive(Serialize, Deserialize, Default, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Settings {
     /// The eink-qemu command-line tool.
@@ -21,9 +25,32 @@ pub struct Settings {
     pub firmware: BTreeMap<String, PathBuf>,
     #[serde(default, skip_serializing_if = "RunSettings::is_empty")]
     pub run: RunSettings,
+    #[serde(default, skip_serializing_if = "InstallSettings::is_empty")]
+    pub install: InstallSettings,
 }
 
-#[derive(Serialize, Deserialize, Default, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct InstallSettings {
+    /// The card's folder as mounted, for `dsn install` (its `--to`). It need
+    /// not be mounted when it is set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to: Option<PathBuf>,
+    /// Make the app the reader's Home screen (`--home` / `--no-home`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub home: Option<bool>,
+    /// Eject the card after (on when unset; `--eject` / `--no-eject`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eject: Option<bool>,
+}
+
+impl InstallSettings {
+    fn is_empty(&self) -> bool {
+        self.to.is_none() && self.home.is_none() && self.eject.is_none()
+    }
+}
+
+#[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct RunSettings {
     /// The board `dsn run` starts when none is named.
@@ -33,64 +60,24 @@ pub struct RunSettings {
     /// never changed). Without one, a blank card.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub card: Option<PathBuf>,
+    /// Wi-Fi in the emulator, with its network saved on the card (on when
+    /// unset); `dsn run --wifi` / `--no-wifi` decide for one run.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wifi: Option<bool>,
 }
 
 impl RunSettings {
     fn is_empty(&self) -> bool {
-        self.board.is_none() && self.card.is_none()
+        self.board.is_none() && self.card.is_none() && self.wifi.is_none()
     }
 }
 
 /// The keys `dsn config set` takes.
-pub const KEYS: &str = "emulator, firmware.<board>, run.board, run.card \
-                        (boards: x3, x4, x4pro, picco)";
-
-/// Where the settings are: `$DSN_CONFIG`, else `$XDG_CONFIG_HOME/dsn/config.toml`,
-/// else `~/.config/dsn/config.toml`.
-pub fn path() -> Result<PathBuf> {
-    if let Some(path) = std::env::var_os("DSN_CONFIG") {
-        return Ok(PathBuf::from(path));
-    }
-    let base = match std::env::var_os("XDG_CONFIG_HOME") {
-        Some(folder) if !folder.is_empty() => PathBuf::from(folder),
-        _ => std::env::home_dir()
-            .context("no home folder to keep dsn's settings in (set DSN_CONFIG)")?
-            .join(".config"),
-    };
-    Ok(base.join("dsn").join("config.toml"))
-}
+pub const KEYS: &str = "emulator, firmware.<board>, run.board, run.card, run.wifi, \
+                        install.to, install.home, install.eject \
+                        (boards: x3, x4, x4pro, picco, eego_a4, sticky)";
 
 impl Settings {
-    /// The saved settings, or none if there is no file yet.
-    pub fn load() -> Result<Settings> {
-        let file = path()?;
-        if !file.exists() {
-            return Ok(Settings::default());
-        }
-        let text = std::fs::read_to_string(&file)
-            .with_context(|| format!("cannot read {}", file.display()))?;
-        toml::from_str(&text).with_context(|| {
-            format!(
-                "{} is not dsn's settings (the keys are {KEYS})",
-                file.display()
-            )
-        })
-    }
-
-    pub fn save(&self) -> Result<PathBuf> {
-        let file = path()?;
-        if let Some(folder) = file.parent() {
-            std::fs::create_dir_all(folder)
-                .with_context(|| format!("cannot make {}", folder.display()))?;
-        }
-        let text = format!(
-            "# dsn's settings: `dsn config` shows them, `dsn config set KEY VALUE` changes them.\n{}",
-            toml::to_string(self)?
-        );
-        std::fs::write(&file, text).with_context(|| format!("cannot write {}", file.display()))?;
-        Ok(file)
-    }
-
     /// Every key that has a value, as `dsn config set` names them.
     pub fn entries(&self) -> Vec<(String, String)> {
         let show = |path: &Path| path.display().to_string();
@@ -107,30 +94,99 @@ impl Settings {
         if let Some(card) = &self.run.card {
             entries.push(("run.card".to_string(), show(card)));
         }
+        if let Some(wifi) = self.run.wifi {
+            entries.push(("run.wifi".to_string(), wifi.to_string()));
+        }
+        if let Some(to) = &self.install.to {
+            entries.push(("install.to".to_string(), show(to)));
+        }
+        if let Some(home) = self.install.home {
+            entries.push(("install.home".to_string(), home.to_string()));
+        }
+        if let Some(eject) = self.install.eject {
+            entries.push(("install.eject".to_string(), eject.to_string()));
+        }
         entries
     }
 
-    /// Sets a key; a path is kept absolute, so it means the same from any folder.
+    /// Whether `key` (as `dsn config set` names it) has a value here.
+    pub fn has(&self, key: &str) -> bool {
+        self.entries().iter().any(|(set, _)| set == key)
+    }
+
+    /// Every key `over` sets replaces this one's; each board's firmware is a
+    /// key of its own.
+    pub fn overlay(&mut self, over: &Settings) {
+        if over.emulator.is_some() {
+            self.emulator.clone_from(&over.emulator);
+        }
+        for (board, firmware) in &over.firmware {
+            self.firmware.insert(board.clone(), firmware.clone());
+        }
+        if over.run.board.is_some() {
+            self.run.board.clone_from(&over.run.board);
+        }
+        if over.run.card.is_some() {
+            self.run.card.clone_from(&over.run.card);
+        }
+        if over.run.wifi.is_some() {
+            self.run.wifi = over.run.wifi;
+        }
+        if over.install.to.is_some() {
+            self.install.to.clone_from(&over.install.to);
+        }
+        if over.install.home.is_some() {
+            self.install.home = over.install.home;
+        }
+        if over.install.eject.is_some() {
+            self.install.eject = over.install.eject;
+        }
+    }
+
+    /// Every path, changed by `change`: how a file's relative paths are
+    /// read and written.
+    pub fn map_paths(&mut self, change: impl Fn(&Path) -> PathBuf) {
+        if let Some(emulator) = &mut self.emulator {
+            *emulator = change(emulator);
+        }
+        for firmware in self.firmware.values_mut() {
+            *firmware = change(firmware);
+        }
+        if let Some(card) = &mut self.run.card {
+            *card = change(card);
+        }
+        if let Some(to) = &mut self.install.to {
+            *to = change(to);
+        }
+    }
+
+    /// Sets a key. A path is taken from the current folder and held
+    /// absolute; an app's file writes it relative to the app.
     pub fn set(&mut self, key: &str, value: &str) -> Result<()> {
-        let as_path = || -> Result<PathBuf> {
-            let path = std::path::absolute(value)?;
-            if !path.exists() {
-                bail!("{} does not exist", path.display());
-            }
-            Ok(path)
-        };
+        let as_path = || existing(Path::new(value));
         match key {
             "emulator" => self.emulator = Some(as_path()?),
             "run.card" => self.run.card = Some(as_path()?),
             "run.board" => self.run.board = Some(board_name(value)?),
+            "run.wifi" => self.run.wifi = Some(switch(value)?),
+            "install.to" => {
+                self.install.to = Some(files::lexical(&std::path::absolute(value)?));
+            }
+            "install.home" => self.install.home = Some(switch(value)?),
+            "install.eject" => self.install.eject = Some(switch(value)?),
             _ => match key.strip_prefix("firmware.") {
-                Some(board) => {
-                    let board = board_name(board)?;
-                    self.firmware.insert(board, as_path()?);
-                }
+                Some(board) => self.set_firmware(board, Path::new(value))?,
                 None => bail!("dsn has no setting {key}: the keys are {KEYS}"),
             },
         }
+        Ok(())
+    }
+
+    /// A board's firmware, held like every path here: what
+    /// `dsn config set firmware.<board>` and `dsn run --save` write.
+    pub fn set_firmware(&mut self, board: &str, firmware: &Path) -> Result<()> {
+        let board = board_name(board)?;
+        self.firmware.insert(board, existing(firmware)?);
         Ok(())
     }
 
@@ -139,6 +195,10 @@ impl Settings {
             "emulator" => self.emulator.take().is_some(),
             "run.card" => self.run.card.take().is_some(),
             "run.board" => self.run.board.take().is_some(),
+            "run.wifi" => self.run.wifi.take().is_some(),
+            "install.to" => self.install.to.take().is_some(),
+            "install.home" => self.install.home.take().is_some(),
+            "install.eject" => self.install.eject.take().is_some(),
             _ => match key.strip_prefix("firmware.") {
                 Some(board) => self.firmware.remove(board).is_some(),
                 None => bail!("dsn has no setting {key}: the keys are {KEYS}"),
@@ -148,6 +208,24 @@ impl Settings {
             bail!("{key} is not set");
         }
         Ok(())
+    }
+}
+
+/// `path` from the current folder, absolute, after checking it is there.
+fn existing(path: &Path) -> Result<PathBuf> {
+    let path = files::lexical(&std::path::absolute(path)?);
+    if !path.exists() {
+        bail!("{} does not exist", path.display());
+    }
+    Ok(path)
+}
+
+/// An on/off value: true or false, on or off, yes or no.
+fn switch(value: &str) -> Result<bool> {
+    match value.to_ascii_lowercase().as_str() {
+        "true" | "on" | "yes" => Ok(true),
+        "false" | "off" | "no" => Ok(false),
+        _ => bail!("{value} is not on or off: true or false"),
     }
 }
 

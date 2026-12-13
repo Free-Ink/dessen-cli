@@ -4,10 +4,10 @@ use anyhow::{Result, ensure};
 /// Names the app's struct cannot take: the template's code already uses them.
 pub(super) const TAKEN_TYPE_NAMES: [&str; 9] = [
     "App",
+    "Button",
     "ButtonStyle",
     "Msg",
     "NavigationScreen",
-    "PushButton",
     "Screen",
     "Text",
     "View",

@@ -1,4 +1,4 @@
-use crate::report::boards::{APP_MEMORY, BOARDS, CEILING};
+use crate::report::boards::{APP_MEMORY, BOARDS, CEILING, ceiling};
 use crate::report::footprint::{Footprint, last_segment};
 
 #[test]
@@ -15,6 +15,7 @@ fn every_board_holds_an_app_to_the_ceiling() {
         image: 30_000,
         manifest: 80,
         api_version: 1,
+        compressed: true,
         memory: CEILING + 16,
         code: 0,
         constants: 0,
@@ -43,10 +44,47 @@ fn every_board_holds_an_app_to_the_ceiling() {
     assert!(small.fits(&BOARDS[0], false));
     assert!(small.fits(&BOARDS[1], false));
     assert!(!small.fits(&BOARDS[0], true), "psram needs a PSRAM board");
-    let shown = small.text(true, false);
+    assert_eq!(APP_MEMORY - CEILING, 4 * 1024, "a buffer is kept free");
+}
+
+/// An app that requires psram is held to what a PSRAM board gives an app,
+/// not to the ceiling, and a board without PSRAM says it is unsupported.
+#[test]
+fn an_app_that_requires_psram_is_held_to_the_psram_boards() {
+    assert_eq!(ceiling(false), CEILING);
+    assert_eq!(ceiling(true), 4 * 1024 * 1024);
+    let footprint = Footprint {
+        app: "opds-browser".into(),
+        image: 104_852,
+        manifest: 94,
+        api_version: 1,
+        compressed: true,
+        memory: 118_992,
+        code: 0,
+        constants: 0,
+        data: 0,
+        zeroed: 0,
+        heap: None,
+        stack: 0,
+        end_of_zeroed: 0,
+        stack_asked: None,
+        largest: Vec::new(),
+    };
+    assert!(footprint.fits(&BOARDS[1], true));
+    assert!(!footprint.fits(&BOARDS[0], true));
     assert!(
-        shown.contains("    ok   X4 Pro, Picco (PSRAM)\n") && shown.contains("needs PSRAM\n"),
+        !footprint.fits(&BOARDS[1], false),
+        "without psram, the ceiling"
+    );
+    let shown = footprint.text(true, false);
+    assert!(
+        shown.contains("asked for: 116.2 KB of the 4,194,304 B a PSRAM board gives an app\n")
+            && shown.contains(
+                "    FAIL X3, X4 (ESP32-C3, no PSRAM)   unsupported: the app requires psram\n"
+            )
+            && shown.contains(
+                "    ok   X4 Pro, X4C, Sticky, Paper Mono, Metalio, EEGO A4, Picco (ESP32-S3, PSRAM)\n"
+            ),
         "{shown}"
     );
-    assert_eq!(APP_MEMORY - CEILING, 4 * 1024, "a buffer is kept free");
 }

@@ -12,9 +12,6 @@ use object::{Object as _, ObjectSection as _};
 use crate::image::elf::{Elf, SymbolKind};
 use crate::report::attribution::crates::{Crates, Source};
 
-/// Every instruction is four bytes: the VM decodes no compressed ones.
-const INSTRUCTION: u32 = 4;
-
 /// What the instructions of `.text` were charged to.
 #[derive(Default)]
 pub struct Charged {
@@ -40,10 +37,12 @@ pub fn charge(elf: &Elf, crates: &Crates) -> Result<Charged> {
     let dwarf = gimli::Dwarf::load(load)?;
     let context = addr2line::Context::from_dwarf(dwarf).context("the ELF's DWARF is unreadable")?;
     let text = elf.section(".text").context("the ELF has no .text")?;
+    let code = elf.contents(text)?;
     let functions = Functions::of(elf);
+    let starts: Vec<u32> = functions.spans.iter().map(|&(start, _, _)| start).collect();
     let mut charged = Charged::default();
     let mut cache: BTreeMap<String, Source> = BTreeMap::new();
-    for address in (text.address..text.address + text.size).step_by(INSTRUCTION as usize) {
+    for (address, length) in instructions(code, text.address, &starts) {
         let mut sources = Vec::new();
         let mut outermost = None;
         let mut frames = context
@@ -73,16 +72,40 @@ pub fn charge(elf: &Elf, crates: &Crates) -> Result<Charged> {
             *charged
                 .sources
                 .entry((source.krate.clone(), source.path.clone()))
-                .or_default() += INSTRUCTION;
+                .or_default() += length;
         } else {
             let name = names.first().map_or_else(
                 || "(no function)".to_string(),
                 |name| format!("{:#}", rustc_demangle::demangle(name)),
             );
-            *charged.unknown.entry(name).or_default() += INSTRUCTION;
+            *charged.unknown.entry(name).or_default() += length;
         }
     }
     Ok(charged)
+}
+
+/// The address and length of each instruction in `code`, which starts at
+/// `address`: two bytes for a compressed one (RV32C: its two low bits are not
+/// both set), four for any other. The walk starts again at each of `starts`
+/// (the functions' first bytes, sorted), so data before code, such as the
+/// image header, cannot put it out of step.
+pub fn instructions(code: &[u8], address: u32, starts: &[u32]) -> Vec<(u32, u32)> {
+    let end = address.saturating_add(u32::try_from(code.len()).unwrap_or(u32::MAX));
+    let mut found = Vec::new();
+    let mut at = address;
+    while at < end {
+        let low = code[(at - address) as usize];
+        let natural = if low & 3 == 3 { 4 } else { 2 };
+        let next = starts
+            .iter()
+            .copied()
+            .find(|&start| start > at)
+            .unwrap_or(u32::MAX);
+        let length = natural.min(end - at).min(next - at);
+        found.push((at, length));
+        at += length;
+    }
+    found
 }
 
 /// The frame an instruction is charged to, from the innermost out: the

@@ -23,6 +23,7 @@ pub struct RawOptions {
     pub height: i16,
     pub has_touch: u8,
     pub has_buttons: u8,
+    pub has_psram: u8,
     pub pictures: u8,
 }
 

@@ -18,10 +18,18 @@ pub(super) fn cargo(project: &Project, findings: &mut Findings) {
             .and_then(toml::Value::as_table)
             .is_some_and(|dependencies| dependencies.contains_key(name))
     };
-    if !depends("dessen") {
+    if depends("xpui-dessen") {
+        if depends("dessen") {
+            findings.warn(
+                "Cargo.toml depends on dessen as well as xpui-dessen",
+                "xpui-dessen is an xpui app's one route to the device (its `system` module, \
+                 `heap!` and `stack!`): drop dessen, so the app cannot draw around xpui",
+            );
+        }
+    } else if !depends("dessen") {
         findings.error(
-            "Cargo.toml does not depend on the dessen crate",
-            "it gives the app its entry point, image header and link script",
+            "Cargo.toml depends on neither dessen nor xpui-dessen",
+            "one of them gives the app its entry point, image header and link script",
         );
     }
     if !project.has_feature(INSPECT) {

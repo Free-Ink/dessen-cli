@@ -3,7 +3,8 @@
 use crate::findings::Findings;
 use crate::image::header::Header;
 use crate::project::Project;
-use crate::report::boards::CEILING;
+use crate::project::manifest::requires_psram;
+use crate::report::boards::{ceiling, ceiling_words};
 use crate::report::numbers::bytes;
 
 pub(super) fn image(project: &Project, findings: &mut Findings) {
@@ -12,18 +13,20 @@ pub(super) fn image(project: &Project, findings: &mut Findings) {
         return; // not built yet: dsn build checks it
     };
     let shown = project.show(&path);
+    let psram = requires_psram(&project.manifest);
     match Header::read(&contents) {
-        Ok(header) if header.memory_size > CEILING => findings.error(
+        Ok(header) if header.memory_size > ceiling(psram) => findings.error(
             format!(
-                "{shown} asks for {}, over the {} ceiling of every board",
+                "{shown} asks for {}, over the {}",
                 bytes(header.memory_size),
-                bytes(CEILING)
+                ceiling_words(psram)
             ),
             "cut it down: dsn report --by crate shows the code, dsn test --peaks the heap and stack",
         ),
         Ok(header) => findings.good(format!(
-            "{shown}: dessen API {}, asks for {}",
+            "{shown}: dessen API {}, {}, asks for {}",
             header.api_version,
+            header.instruction_set(),
             bytes(header.memory_size)
         )),
         Err(problem) => findings.error(format!("{shown}: {problem}"), "dsn build makes it again"),

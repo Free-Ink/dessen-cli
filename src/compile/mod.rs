@@ -2,6 +2,8 @@
 //! of it, and stages the folder that goes on the reader's card.
 
 pub mod card_folder;
+#[cfg(test)]
+mod tests;
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -11,7 +13,7 @@ use anyhow::{Context, Result};
 use crate::image::elf::Elf;
 use crate::image::flatten::flatten;
 use crate::image::header::Header;
-use crate::project::{Project, TARGET};
+use crate::project::Project;
 use crate::tools;
 
 /// The memory the test build may ask for: the `inspect` feature makes it
@@ -42,15 +44,15 @@ pub fn release(project: &Project, options: CargoOptions) -> Result<Built> {
 }
 
 /// The build the screen tests run: with the `inspect` feature, if the app
-/// has it, and room for what it adds.
+/// has it, room for what it adds, and dessen's whole panic message, so a
+/// walk whose app panics says what and where. The release build keeps
+/// none of it.
 pub fn test(project: &Project, options: CargoOptions) -> Result<Built> {
     let mut cargo = cargo_build(project, "test", options);
     if project.has_feature(INSPECT) {
         cargo.args(["--features", INSPECT]);
     }
-    cargo.arg("--config").arg(format!(
-        "target.{TARGET}.rustflags=[\"-C\", \"link-arg=--defsym=APP_MEM={TEST_MEMORY}\"]"
-    ));
+    cargo.arg("--config").arg(test_rustflags(&project.target));
     tools::run(&mut cargo).context("the test build failed")?;
     cut_image(&project.test_elf(), project.test_image())
 }
@@ -68,12 +70,26 @@ pub fn attribution(project: &Project, options: CargoOptions) -> Result<PathBuf> 
     Ok(project.attribution_elf())
 }
 
+/// The test build's flags, after the app's own (cargo joins them): its
+/// memory, and `--cfg dessen_panic_message` for the panic handler of
+/// dessen's Rust SDK.
+fn test_rustflags(target: &str) -> String {
+    format!(
+        "target.{target}.rustflags=[\"-C\", \"link-arg=--defsym=APP_MEM={TEST_MEMORY}\", \
+         \"--cfg\", \"{PANIC_MESSAGE}\"]"
+    )
+}
+
+/// The cfg that has dessen's panic handler report the whole message and
+/// where (`sdk/rust/src/rt.rs`).
+const PANIC_MESSAGE: &str = "dessen_panic_message";
+
 fn cargo_build(project: &Project, build: &str, options: CargoOptions) -> Command {
     // cargo through rustup, which picks the app's rust-toolchain.toml.
     let mut cargo = Command::new("cargo");
     cargo
         .current_dir(&project.root)
-        .args(["build", "--release", "--target", TARGET])
+        .args(["build", "--release", "--target", &project.target])
         .args(["--package", &project.package, "--bin", &project.binary])
         .arg("--target-dir")
         .arg(project.build_dir().join(build));
@@ -94,7 +110,7 @@ fn cut_image(elf: &std::path::Path, image: PathBuf) -> Result<Built> {
     let bytes = flatten(&parsed)?;
     Header::read(&bytes).with_context(|| {
         format!(
-            "{} is not a dessen app: does it depend on the dessen crate and link with dessen.ld?",
+            "{} is not a dessen app: does it depend on dessen or xpui-dessen and link with dessen.ld?",
             elf.display()
         )
     })?;

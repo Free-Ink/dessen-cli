@@ -22,7 +22,7 @@ pub(super) fn parse_fill(cursor: &mut Cursor, op: &mut Op) -> Option<()> {
     op.rect = cursor.rect()?;
     need(cursor.literal(" c"))?;
     op.color = cursor.digit()?;
-    cursor.literal(" d");
+    op.dithered = cursor.literal(" d");
     rounded(cursor, op)
 }
 
@@ -45,7 +45,7 @@ pub(super) fn parse_line(cursor: &mut Cursor, op: &mut Op) -> Option<()> {
     op.width = cursor.unsigned()?;
     need(cursor.literal(" c"))?;
     op.color = cursor.digit()?;
-    cursor.literal(" d");
+    op.dithered = cursor.literal(" d");
     let pad = op.width / 2;
     op.rect = Rect::new(
         start_x.min(end_x) - pad,
@@ -65,7 +65,7 @@ pub(super) fn parse_triangle(cursor: &mut Cursor, op: &mut Op) -> Option<()> {
     let third = cursor.point()?;
     need(cursor.literal(" c"))?;
     op.color = cursor.digit()?;
-    cursor.literal(" d");
+    op.dithered = cursor.literal(" d");
     let (columns, rows) = ([first.0, second.0, third.0], [first.1, second.1, third.1]);
     let (left, top) = (*columns.iter().min()?, *rows.iter().min()?);
     op.rect = Rect::new(
@@ -118,7 +118,7 @@ pub(super) fn parse_bitmap(cursor: &mut Cursor, op: &mut Op) -> Option<()> {
     cursor.unsigned()?;
     need(cursor.literal(" c"))?;
     op.color = cursor.digit()?;
-    cursor.literal(" d");
+    op.dithered = cursor.literal(" d");
     if cursor.literal(" rot") {
         cursor.digit()?;
     }

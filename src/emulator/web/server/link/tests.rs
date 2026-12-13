@@ -27,6 +27,7 @@ fn builds_the_page_link() {
         sd: "/card.img",
         board: Board::X3,
         turbo: None,
+        wifi: None,
         ghosting: None,
     };
     assert_eq!(
@@ -43,11 +44,12 @@ fn adds_the_settings_it_is_given() {
         sd: "s",
         board: Board::X4Pro,
         turbo: Some(true),
+        wifi: Some(false),
         ghosting: Some(false),
     };
     assert!(
         link.to_string()
-            .ends_with("?flash=f&sd=s&device=x4pro&turbo=1&ghosting=0")
+            .ends_with("?flash=f&sd=s&device=x4pro&turbo=1&wifi=0&ghosting=0")
     );
 }
 
