@@ -89,7 +89,7 @@ grep -q '<' app.json && fail "dsn new --yes adds no email address it was not giv
 "$dsn" check >/dev/null || fail "a new app checks clean"
 grep -q 'Some("Word Game")' src/screen.rs || fail "the app's title is the one asked for"
 out=$("$dsn" test 2>&1) && fail "a new app's first test fails: its goldens are new"
-echo "$out" | grep -q '15 walks, 3 failed' || fail "only the walks with new goldens fail: $out"
+echo "$out" | grep -q '15 walks, 2 failed' || fail "only the walks with new goldens fail: $out"
 echo "$out" | grep -q 'leave@480x800: recorded: it ends on root' ||
   fail "a walk that ends on root's screen shares it: $out"
 [ -f tests/golden/word-game/root.png ] || fail "the first test writes the goldens"

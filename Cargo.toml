@@ -7,8 +7,9 @@ license = "MIT"
 repository = "https://github.com/Free-Ink/dessen-cli"
 readme = "README.md"
 keywords = ["dessen", "e-paper", "e-reader", "freeink", "cli"]
-categories = ["command-line-utilities", "development-tools", "embedded"]
+categories = ["command-line-utilities", "development-tools", "embedded", "cli"]
 publish = false
+
 # What `cargo package` puts in the crate: dsn's sources and template, and of
 # dessen and the FreeInk SDK (vendor/) only the files build.rs compiles, so
 # `cargo install dessen-cli` builds with nothing else checked out.
@@ -39,6 +40,7 @@ include = [
     "/vendor/dessen/freeink/dessen_dispatch.inc",
     "/vendor/dessen/host/*.h",
     "/vendor/dessen/host/DesktopServices.cpp",
+    "/vendor/dessen/host/Image.cpp",
     "/vendor/dessen/host/Png.cpp",
     "/vendor/dessen/host/Session.cpp",
     "/vendor/freeink-sdk/LICENSE",
@@ -69,27 +71,56 @@ clap = { version = "4.6.10", features = ["derive", "env"] }
 png = "0.18"
 rustc-demangle = "0.1.28"
 # `dsn report --by`: which crate, file and type each byte of code came from,
-# read from the DWARF of a side build (its inline chains).
-addr2line = { version = "0.27.1", default-features = false, features = ["std"] }
-object = { version = "0.41.1", default-features = false, features = ["read_core", "elf", "std"] }
+# read from the DWARF of a side build (its inline chains). `dsn monitor`
+# names the functions of a firmware's crash with it, C++ names demangled.
+addr2line = { version = "0.27.1", default-features = false, features = [
+    "std",
+    "cpp_demangle",
+    "rustc-demangle",
+] }
+object = { version = "0.41.1", default-features = false, features = [
+    "read_core",
+    "elf",
+    "std",
+] }
 serde = { version = "1.0.229", features = ["derive"] }
 # preserve_order keeps a card's own settings.json in the order it was written.
 serde_json = { version = "1.0.154", features = ["preserve_order"] }
+
 # The SD cards `dsn run --web` writes. fatfs 0.3.6, the latest release (2019),
 # writes long-name entries before a folder's "." and "..", points a top
 # folder's ".." at cluster 2, and cannot set the hidden sectors: macOS's
 # fsck_msdos rejects its folders. Its master (0.4.0, unreleased) fixes all
 # three: pinned until 0.4.0 is on crates.io. No chrono: every timestamp on a
 # card is 1980-01-01 00:00, as eink-qemu's mksd.py writes them.
-fatfs = { git = "https://github.com/rafalh/rust-fatfs", rev = "38b3a7950bf0e765e34286d1dfe76c519ee347e2", default-features = false, features = ["std", "alloc", "lfn", "unicode"] }
+fatfs = { git = "https://github.com/rafalh/rust-fatfs", rev = "38b3a7950bf0e765e34286d1dfe76c519ee347e2", default-features = false, features = [
+    "std",
+    "alloc",
+    "lfn",
+    "unicode",
+] }
 toml = "1.2.3"
+
 # `dsn run --web` keeps a copy of eink-qemu's web page and serves it from this
 # machine (src/emulator/web/mirror).
 ureq = "3.6.0"
+
 # `dsn self-update`: the release's tarball, checked against its SHA256SUMS.
 flate2 = "1.1.11"
 sha2 = "0.11.3"
 tar = { version = "0.4.46", default-features = false }
+
+# `dsn flash`: a firmware onto a reader over USB, with no esptool, Python or
+# PlatformIO to install. espflash's library alone (no command line of its
+# own), and serialport without libudev, so Linux builds need no system
+# library: the reader is found by its USB vendor ID.
+espflash = { version = "4.7.0", default-features = false, features = [
+    "serialport",
+] }
+serialport = { version = "4.7", default-features = false }
+# `dsn device backup` checks a backup against the reader's own MD5 of its
+# flash (the version espflash already uses).
+md-5 = "0.11"
 # Linked for the runtime's desktop services (libcrypto) and pictures (zlib);
 # nothing in Rust calls them.
 libz-sys = { version = "1.1.33", features = ["static"] }

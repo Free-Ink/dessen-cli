@@ -104,7 +104,7 @@ check "How to Play" below "Rules"
 | `^` `v` `<` `>` | Swipe up, down, left, right |
 | `t240,400` / `t50%,40%` | A tap, in pixels or as a share of the screen |
 | `T240,400` | A long press |
-| `@Label` / `@"Two Words"` | A tap on the words of the text that reads that, on the screen as it is then |
+| `@Label` / `@"Two Words"` | A tap on the shown words of the text that reads that, on the screen as it is then (words a clip hides can't be tapped); else on the middle of a reported `button` by that name (an icon button, which draws no words) |
 | `@@Label` | A long press on it |
 | `@back` | A tap on the back arrow: three 3 px strokes in the bar, or else the leading square of a reported `button` with `role=back` (an xpui bar's arrow and title) |
 | `type:secret` | An answer to a text prompt |
@@ -112,9 +112,9 @@ check "How to Play" below "Rules"
 | Walk option | Meaning |
 | --- | --- |
 | `expect="text"` | Text the final screen must show. A walk that missed its target fails as "did not reach its screen", not as a changed picture. Give it to every walk with a pixel tap. |
-| `board=touch\|buttons\|both` | The board's input. |
+| `board=touch\|buttons\|both` | The board's input. Every board has PSRAM, so an app whose manifest `requires` `psram` runs. |
 | `fs=<folder>` | The storage root: a copy of this folder, named relative to the scenario file (`fs=fixtures/full-shelf`), made fresh for each run, so the app never writes to your tests. Several folders, `fs=a,b`, are copied one over the other. `fs=empty` is an empty storage root; without `fs=` the app has no storage. |
-| `net=<folder>` | The network fixtures, a folder named the same way: a request for `https://example.test/api/x` reads `<folder>/example.test/api/x`, and an optional `x.status` gives its HTTP status (dessen's `DESSEN_NET_ROOT`). The characters a Windows file name cannot hold (`\ : * ? " < > \|` and control characters) are `%XX` in the file's name, so fixtures check out anywhere: `https://example.test/list?page=2` reads `example.test/list%3Fpage=2`. |
+| `net=<folder>` | The network fixtures, a folder named the same way: a request for `https://example.test/api/x` reads `<folder>/example.test/api/x`, and optional files beside it answer as a server would: `x.status` its HTTP status, `x.headers` its response headers and `x.require` the request headers it needs, else it answers 401 (`Name: value` lines; dessen's `DESSEN_NET_ROOT`). The characters a Windows file name cannot hold (`\ : * ? " < > \|` and control characters) are `%XX` in the file's name, so fixtures check out anywhere: `https://example.test/list?page=2` reads `example.test/list%3Fpage=2`. |
 | `sizes=480x800,...` | Run at these sizes only. |
 | `pushed` | The screen is pushed, so it needs a back arrow. |
 | `skip=fit,bar` | Checks not run on this walk; say why in a comment. |
@@ -200,7 +200,10 @@ regress.
 
 The checks see draw calls, so they rely on how things are drawn: a capsule is
 a rect rounded by half its height, a rule is a 1 px line or fill. A badge
-drawn as a capsule counts as a button.
+drawn as a capsule counts as a button. A solid light-grey rounded fill is a
+selection highlight (xpui's focus look), not a button: the control's own
+outline, text or solid fill says what it is, so a focused button is one
+button, with the highlight behind it or around it.
 
 ## Checks: what, is, where
 
@@ -287,13 +290,15 @@ The action does three things:
   default) and the FreeInk SDK commit that dessen pins.
 - **Checks, builds and tests the app:** `dsn check`, then `dsn build --test`:
   the app's release build (held to the memory it asks for, 64 KB by default)
-  and its test build (the `inspect` feature, 128 KB allowed on the desktop),
+  and its test build (the `inspect` feature, 128 KB allowed on the desktop,
+  and dessen's whole panic message),
   with the app's own `rust-toolchain.toml`. Then `dsn test` runs every walk
   in `tests/*.scenarios`.
 - **Holds it to its memory:** `dsn check --budget` fails when the release
-  build asks for more than 61,440 B, the ceiling of every board, when a
+  build asks for more than 61,440 B, the ceiling of every board (for an app
+  that `requires` `psram`, what a PSRAM board gives an app), when a
   number in the app's [budget](dsn.md#the-budget) grows past it plus its
-  slack, or when `dessen::heap!` or `dessen::stack!` leaves less than 10 %
+  slack, or when `heap!` or `stack!` leaves less than 10 %
   over the walks' peaks.
 - **Reports:** `dsn report` goes into the job's summary.
 

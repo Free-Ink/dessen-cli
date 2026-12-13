@@ -17,17 +17,18 @@ use std::env;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
-/// The runner's C++ sources, in dessen (Makefile: `RUNNER_SRC`, the binding
-/// and the desktop services).
-const DESSEN_SOURCES: [&str; 4] = [
+/// The runner's C++ sources, in dessen (Makefile: `RUNNER_SRC`, the binding,
+/// the desktop services and their image decoder, `build/image.o`).
+const DESSEN_SOURCES: [&str; 5] = [
     "host/Session.cpp",
     "host/Png.cpp",
     "freeink/DessenFreeInk.cpp",
     "host/DesktopServices.cpp",
+    "host/Image.cpp",
 ];
 
 /// What the sources read besides themselves: a change rebuilds.
-const DESSEN_WATCHED: [&str; 14] = [
+const DESSEN_WATCHED: [&str; 18] = [
     "vm",
     "sdk/dessen_abi.h",
     "sdk/dessen_calls.h",
@@ -40,7 +41,11 @@ const DESSEN_WATCHED: [&str; 14] = [
     "host/Snapshot.h",
     "host/TraceTarget.h",
     "host/Input.h",
+    "host/DesktopServices.h",
     "host/DesktopServices.cpp",
+    "host/Image.cpp",
+    "host/Image.h",
+    "host/stb_image.h",
     "host/Version.h",
 ];
 

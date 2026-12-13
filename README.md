@@ -12,6 +12,8 @@ tests need nothing else installed.
 | `src/testing/` | The screen tests `dsn test` runs: scenarios, checks, goldens, the page of screens |
 | `src/runtime/`, `native/`, `build.rs` | The dessen runtime, compiled in from dessen and the FreeInk SDK |
 | `src/emulator/` | `dsn run`: eink-qemu's command-line tool, or its web page with a card dsn writes |
+| `src/flash/` | `dsn flash`: a firmware onto a reader over USB, through espflash; `dsn device`: what a reader is, its backups and restore; per-reader profiles (the Picco guarded) |
+| `src/monitor/`, `src/install/` | `dsn monitor`: the reader's log, crashes named; `dsn install`: the app onto its mounted card |
 | `actions/dessen-test/` | The GitHub Action an app repository's CI uses: `dsn check`, `build`, `test` and `check --budget` |
 | `templates/xpui-app/` | The app `dsn new` makes (its `Cargo.toml.template` becomes its `Cargo.toml`), tested as Tally |
 | `docs/dsn.md` | Every `dsn` command |
@@ -41,7 +43,7 @@ binaries) and `cargo install dessen-cli` (compiled here: a C++ compiler and
 about two minutes) will work too.
 
 That is all: the dessen runtime and OpenSSL are inside `dsn`, and the Rust an
-app builds with (its version and the `riscv32im-unknown-none-elf` target) is
+app builds with (its version and the `riscv32imc-unknown-none-elf` target) is
 installed by rustup from the app's own `rust-toolchain.toml` the first time
 it builds. Nothing to clone.
 
@@ -67,6 +69,10 @@ dsn report --by crate    # where the code comes from: by crate, file or type
 dsn test --peaks         # the heap and stack each step of each walk uses
 dsn report --update-budget   # write the memory budget dsn check holds the app to
 dsn run                  # on a reader's firmware, in eink-qemu (or its web page)
+dsn flash --board x4pro  # the board's firmware onto a reader plugged in over USB
+dsn device               # what the readers on USB are (backup, restore, monitor)
+dsn install              # build, then the app onto the reader's card (its USB Drive, or the card itself)
+dsn monitor --reset      # the reader's log, a crash's addresses named
 ```
 
 `dsn doctor` says what it found: the compiler, the dessen runtime built in,

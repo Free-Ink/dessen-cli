@@ -6,6 +6,163 @@ GitHub release takes its section as its notes.
 
 ## Unreleased
 
+- `dsn flash` shows what it checks and what it found: the firmware's app
+  description (project, version, build date, ESP-IDF), the reader's chip
+  and revision, features, flash size, crystal, MAC and the app it boots now,
+  the partition table with the firmware's slot marked, and each check as
+  `ok` or `FAIL` with its numbers (the firmware's share of its slot, the
+  table's end against the flash, the eFuses). It also checks that the
+  partition table fits the reader's flash. `--dry-run` inspects a plugged-in
+  reader the same way and writes nothing. The confirmation question and
+  `--yes` are gone: running the command is the go-ahead.
+- `dsn device` reads every reader on USB with nothing to set up: chip,
+  revision, features, flash, crystal, MAC, security eFuses, the app it
+  boots, which board it looks like, its backup and its partition table.
+  `dsn device backup` copies a reader's whole flash, checked against the
+  reader's own MD5, and `dsn device restore` writes it back (same MAC,
+  chip and flash size only); `dsn device monitor` is `dsn monitor`.
+- `dsn flash --board picco`, guarded: the app slot only, above a hard
+  floor at 0xE0000; the reader's table must be the stock one entry for
+  entry, and boot that slot; a backup of the whole flash first, and the
+  write rehearsed on it in eink-qemu before the reader is touched; then a
+  wait for CrossPoint's first log line. The secure download mode is
+  checked on every board.
+- `dsn install` says that it builds: its help, and a `built` line with the
+  image and its size. It always ran `dsn build`'s release build first, so
+  `dsn build` before it is never needed.
+- `dsn install` writes the app's files over an earlier install and deletes
+  nothing, so what the app saved in its folder (catalogs, caches) stays.
+- `dsn install` checks the manifest's `requires` against the reader's
+  board (`--board`, else `run.board`) before building, and refuses an app
+  the board cannot drive; `--monitor` waits for the reader on USB and shows
+  its log.
+- `dsn install` settings: `install.to` (the card's folder; it need not be
+  mounted when set), `install.home` and `install.eject`, with `--no-home`
+  and `--eject` to override them for one run. On Linux the card is
+  ejected too (`udisksctl unmount` and `power-off`, else `umount`), only
+  when the folder is a mount point.
+- `dsn device` and `dsn flash` show how much of each app slot its firmware
+  takes, worked out from the image's segment headers, beside the slot's
+  size.
+- `dsn monitor` shows a reader's log over USB until Ctrl-C, like
+  `pio device monitor`: `--reset` restarts it first, and with the
+  firmware's ELF each code address a line names (a crash's backtrace or
+  registers) is followed by its function and source line, C++ and Rust
+  names demangled. A dessen app's panic stands out; when the reader
+  restarts, the monitor waits for it. `dsn flash --monitor` follows the log
+  after writing.
+- `dsn install` builds the app and copies it to `/plugins/<app>/` on the
+  reader's card mounted on this computer: the reader's USB Drive (X4 Pro,
+  X4C, EEGO A4, Paper Mono, Metalio) or the card in a card reader. The card
+  is found by its `.crosspoint` folder (`--to PATH` names it); `--home`
+  makes the app the Home screen; the card is ejected after (macOS).
+- `dsn flash` writes a CrossPoint firmware onto a reader over USB (X3, X4,
+  X4 Pro, EEGO A4, Sticky), with no PlatformIO, Python or esptool installed:
+  dsn carries espflash's library. The firmware comes from the settings as
+  for `dsn run` (`firmware.<board>`, `--firmware`, `--save`). It writes the
+  firmware alone by default, into the slot the reader's own partition table
+  names, with the boot data that starts it; `--full` writes the bootloader
+  and partition table too. Before writing it checks the reader's chip, every
+  image's chip, that secure boot and flash encryption are off, and that the
+  layout keeps no recovery partition; it shows the plan and writes
+  it, with no question (`--dry-run` writes nothing and needs no reader). The BOOX Picco is refused: its maker's boot area must not change.
+  `eego_a4` and `sticky` are boards for `dsn flash` and the settings;
+  `dsn run` says eink-qemu has no such machine.
+- `dsn run` turns Wi-Fi on and saves eink-qemu's network on the card's copy,
+  so an app's `wifi_connect` joins it with nothing to set up (the window,
+  `--headless` and `--web`). `--no-wifi` runs without it; `run.wifi = false`
+  in `dsn.toml` makes that the default and `--wifi` turns it on for one run.
+- Each app can have its own settings: `dsn.toml` or `.dsn.toml` (either
+  name, not both) in its root, read before `~/.config/dsn/config.toml` key
+  by key, with paths relative to the app so the file can be committed. Each
+  app then tests on its own firmware and card. In an app, `dsn config set`
+  and `unset` write its file; `--global` writes the global one. `dsn config`
+  shows each value with the file it comes from, and `dsn doctor` names both
+  files.
+- `dsn run --save` keeps `--firmware` as the board's firmware in the app's
+  `dsn.toml` (`firmware.<board>`, the key `dsn config set` writes), so the
+  next `dsn run --board` finds it. A board with no firmware set says so and
+  names `--save`.
+- Measuring the peaks says what it is doing: `dsn check` (once both builds
+  are there), `dsn report --update-budget` and `dsn test --peaks` run every
+  walk one step at a time, which takes more than a minute for the OPDS
+  browser's 364 walk runs, and used to print nothing meanwhile. A terminal
+  sees `measuring the peaks: 37/364 app/walk@size` counting up in place,
+  cleared before the report; CI and pipes get one line saying how many runs
+  are coming. The runner no longer prints `text_input initial: …` during
+  dsn's walks (it was meant for a person typing at the desktop runner).
+- An app whose `app.json` `requires` `psram` is held to what a PSRAM board
+  gives an app (4 MB, CrossPoint's `MAX_APP_MEMORY` there), not to the
+  61,440 B ceiling: by `dsn check` (the image, and `APP_MEM` up to 4 MB),
+  `dsn report` and `--update-budget`. A board without PSRAM reports it
+  `unsupported: the app requires psram`. Every other app keeps the ceiling.
+  The PSRAM board is named for all of them, from CrossPoint's
+  `platformio.ini`: X4 Pro, X4C, Sticky, Paper Mono, Metalio, EEGO A4 and
+  Picco (every ESP32-S3); the X3 and X4 (ESP32-C3) have none. Where
+  `APP_MEM` is set twice, `dsn check` reads the largest.
+- The screen tests' board has PSRAM (the compiled-in runner's new
+  `has_psram`), so an app that requires `psram` runs in `dsn test` and
+  `dsn report --peaks`. Build dsn against a dessen whose runner knows
+  `psram`.
+- `dsn check` reads an app's scenario files together, as `dsn test --update`
+  does: a golden is stale only when no scenario file of the app has its
+  walk, and a walk that never runs at 480x800 needs no golden. An app with
+  two files sharing one golden folder (the OPDS browser's) no longer hears
+  that each file's goldens are gone, and that walks drawn at other sizes
+  alone have none yet.
+- `dsn new` makes an app on today's xpui 0.2: its buttons are `Button`
+  (xpui's `PushButton` is renamed), its stack is `stack!(2288)`, 25 % over
+  what its walks use where 2,816 B drew `dsn check`'s warning past 50 %, and
+  its budget is what it uses now (asks 22,560 B, code 18,074 B, heap peak
+  704 B, stack peak 1,828 B). `Button` is a name the app's own type cannot
+  take. The template's goldens show xpui's grey selection fill, and the
+  walk by keys shares add's picture (`walks.txt`), so a new app's first test
+  fails on two new goldens, not three.
+- `dsn test --update` keeps the goldens of every scenario file of an app:
+  files beside each other that name one app share its golden folder, and an
+  update from one of them no longer rewrites `walks.txt` from that file alone
+  and removes the other files' pictures. `walks.txt` now lists the walks in
+  the order of their files' names.
+- The compiled-in runtime has dessen's `dsn_http_request_to_sd` and
+  `dsn_http_response_head`, and a `net=` fixture can answer with headers:
+  beside `x`, `x.headers` gives its response headers and `x.require` the
+  request headers it needs, else it answers 401 (`Name: value` lines). Build
+  dsn against a dessen with the calls.
+- The screen checks read a solid light-grey rounded fill (`DSN_LIGHT_GRAY`)
+  as a selection highlight, xpui's focus look, not as a button: a focused
+  solid button with the grey round it is one button (no more `button "Retry"
+  is 2 things`), and a focused tag's grey capsule is no tap target (`taps`).
+  Goldens whose `.elements` recorded the highlight as a button lose it (bless
+  them). A dithered grey, a dark grey or a grey outline counts as before.
+- The compiled-in runtime has dessen's `dsn_image_draw`: a screen test draws
+  a cover from the storage folder straight into the frame, as a device does,
+  with no pixels on the app's heap. Build dsn against a dessen with the call.
+- `dsn test` builds its test image with `--cfg dessen_panic_message`, so a
+  walk whose app panics shows dessen's whole message and where (`app
+  panicked: index out of bounds: the len is 3 but the index is 7 at
+  src/main.rs:28:16`), not only the size of a failed allocation. The release
+  image is built as before, byte for byte.
+- A walk whose app panicked says why, as its first problem: `app
+  panicked: out of memory: 1024 bytes`, or with the app built with
+  `--cfg dessen_panic_message`, the message and where
+  (`index out of bounds: the len is 3 but the index is 7 at
+  src/main.rs:28:16`). `dsn run` prints the same line when the firmware
+  logs one. Build dsn against a dessen with `dsn_panic(text)` (call 6).
+- The compiled-in runtime has `host/Image.cpp`, dessen's desktop JPEG and
+  PNG decoder (stb_image inside), so a screen test whose storage folder holds
+  a cover shows it as a device would (`dsn_image_draw`).
+- Apps build for RV32IMC by default: dessen's VM decodes the compressed
+  instructions, which make an app's code about a quarter smaller. dsn builds
+  for the target the app's `.cargo/config.toml` names (`[build] target`),
+  `riscv32imc-unknown-none-elf` when it names none; `riscv32im-unknown-none-elf`
+  apps still build, test and report. `dsn check` takes either in
+  `rust-toolchain.toml` (riscv32imc is no longer an error) and fails any other
+  target. `dsn report` and `dsn check` name the instruction set from the image
+  header's compressed bit (`dessen API 1, RV32IMC`; `--json` adds
+  `compressed`), and `--by` charges 2-byte instructions as 2 bytes. The
+  template is on riscv32imc. The compiled-in runtime is dessen's, with its
+  decoder: build dsn against a dessen with RV32C.
+- `dsn check` takes xpui-dessen as an xpui app's route to the device: an app needs dessen or xpui-dessen, and one with both is warned (xpui-dessen's `system`, `heap!` and `stack!` replace a direct dessen dependency). Messages name `heap!` and `stack!` without a crate. The xpui template depends on xpui-dessen alone.
 - Every board holds an app to 61,440 B, 64 KB less a 4 KB buffer: `dsn check`
   fails an image that asks for more, and an `APP_MEM` over 64 KB, and
   `dsn report` says so. There is no asking for more.
@@ -27,6 +184,13 @@ GitHub release takes its section as its notes.
 - `dsn report --against REPORT.json [--fail-on-growth N]`: what moved since a
   saved `--json` report, by section, crate, source folder and largest
   function.
+- A walk's `@Label` also taps a reported `button` by its name when no drawn
+  text reads it, so icon buttons (an xpui `BarButton`) are tapped by name.
+- Texts are read through the clip they were drawn under: a golden's
+  `.elements`, `@Label` taps, a walk's `expect`, the text checks and the
+  intent checks see only the words that show, so a row scrolled out of a
+  list is not "on screen". Goldens with partly hidden text record the
+  shown part.
 
 ## v0.1.0
 

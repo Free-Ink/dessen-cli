@@ -32,16 +32,56 @@ Exit codes: 0 when everything passed, 1 when a check or a screen test failed,
 
 ## Settings
 
-`dsn config set KEY VALUE` keeps a setting in `~/.config/dsn/config.toml`
-(`$XDG_CONFIG_HOME/dsn/config.toml`, or the file `$DSN_CONFIG` names). Paths
-are kept absolute.
+Settings live in two files, read key by key:
+
+1. **The app's own**, `dsn.toml` or `.dsn.toml` in the app's root (beside
+   its Cargo.toml): the name is yours to pick, but not both at once. Its
+   paths are relative to the app's root, so it can be committed: each app
+   keeps its own firmware and card to test on, apart from every other app.
+2. **The global one**, `~/.config/dsn/config.toml`
+   (`$XDG_CONFIG_HOME/dsn/config.toml`, or the file `$DSN_CONFIG` names),
+   with absolute paths: whatever the app's file leaves out.
+
+Each board's firmware is a key of its own: an app can set `firmware.x4pro`
+and still take `firmware.x3` from the global file.
+
+```sh
+dsn config                                      # every value, and which file it comes from
+dsn config set firmware.x4pro ../builds/x4pro   # in an app: into its dsn.toml
+dsn config set --global run.board x4pro         # into ~/.config/dsn/config.toml
+dsn config path                                 # the file a change goes to
+```
+
+`dsn config set` and `unset`, and `dsn run --save`, change the app's file
+when run in an app (making `dsn.toml` if it has neither), and the global one
+with `--global` or outside an app. A path is given from the current folder,
+as a shell would take it.
+
+```toml
+# dsn.toml, in the app's root
+[firmware]
+x4pro = "../../CrossPoint/builds/x4pro"
+
+[run]
+board = "x4pro"
+card = "tests/cards/sample.img"
+wifi = false
+
+[install]
+to = "/Volumes/READER"
+home = true
+```
 
 | Key | What |
 |---|---|
 | `emulator` | The eink-qemu command-line tool. Without it: `eink-qemu` on the PATH, else the macOS app's |
-| `firmware.<board>` | A CrossPoint build with dessen apps, per board (`x3`, `x4`, `x4pro`, `picco`): a PlatformIO build folder (`.pio/build/default`) or a firmware `.bin` |
-| `run.board` | The board `dsn run` starts when none is named |
+| `firmware.<board>` | A CrossPoint build with dessen apps, per board (`x3`, `x4`, `x4pro`, `picco`, and for `dsn flash` alone `eego_a4`, `sticky`): a PlatformIO build folder (`.pio/build/default`) or a firmware `.bin` |
+| `run.board` | The board `dsn run` and `dsn flash` use when none is named |
 | `run.card` | The SD card image `dsn run` starts from (a copy of it) |
+| `run.wifi` | `false` runs the emulator without Wi-Fi; on when unset |
+| `install.to` | The card's folder as mounted, for `dsn install` (need not be mounted when set) |
+| `install.home` | `true`: `dsn install` makes the app the Home screen; off when unset |
+| `install.eject` | `false`: `dsn install` leaves the card mounted; on when unset |
 
 `dsn doctor` says what it found, and where.
 
@@ -102,8 +142,11 @@ and what to do about it:
 
 - **Cargo.toml:** it depends on `dessen`, has the `inspect` feature, and has
   a release profile that aborts on panic and optimizes for size.
-- **Compiler:** `rust-toolchain.toml` pins one and names `riscv32im-unknown-none-elf`.
-  `riscv32imc` is an error, since the VM decodes no compressed instructions.
+- **Compiler:** `rust-toolchain.toml` pins one and names the app's target:
+  `[build] target` in its `.cargo/config.toml`, `riscv32imc-unknown-none-elf`
+  (compressed instructions, the default) or `riscv32im-unknown-none-elf`
+  (which a VM built without them, `DVM_RVC=0`, runs too). Any other target is
+  an error.
 - **Linking:** `.cargo/config.toml` links with `dessen.ld`, and `APP_MEM` is
   64 KB at most (an error above).
 - **Manifest:**
@@ -119,11 +162,18 @@ and what to do about it:
 - **Screen tests:**
   - Every scenario file parses.
   - Its `manifest =` file exists.
-  - Every walk has a golden.
-  - No golden belongs to a walk that is gone.
+  - Every walk run at 480x800 has a golden.
+  - No golden belongs to a walk that is gone from every scenario file of
+    the app (files beside each other that name one app share its goldens).
+- **Link settings:** `.cargo/config.toml` links with `dessen.ld`, and its
+  `APP_MEM` is at most 64 KB; for an app that `requires` `psram`, at most
+  what a PSRAM board gives an app (4 MB). Where `APP_MEM` is set twice, the
+  largest is checked.
 - **Image:** the built image's header is valid and asks for at most
   61,440 B, the ceiling of every board (64 KB less a 4 KB buffer kept free).
-  There is no asking for more: an app that needs more is cut down.
+  An app that needs more is cut down, or, until it can be, gives up the
+  boards without PSRAM: its manifest `requires` `psram`, and it is held to
+  what a PSRAM board gives an app (4 MB) instead.
 - **Budget,** once both builds are there (`dsn build --test`): the release
   build against [the budget](#the-budget) in Cargo.toml, and
   `dessen::heap!` and `dessen::stack!` against the walks' peaks (as
@@ -201,7 +251,8 @@ says.
 ## dsn build
 
 Builds the release image with the app's own toolchain (`cargo build --release
---target riscv32im-unknown-none-elf`, into `build/release/`). Then it cuts
+--target riscv32imc-unknown-none-elf`, or the target its `.cargo/config.toml`
+names, into `build/release/`). Then it cuts
 `build/<app>.bin` out of the ELF, as `objcopy -O binary` does, and stages the
 folder for the card:
 
@@ -228,29 +279,29 @@ manifest = "../../nook_xpui.json"
 ## dsn report
 
 ```
-tally (dessen API 1)
-  card     24,562 B  app.bin 24,444 B, manifest.json 118 B
-  memory   28,096 B  asked for: 27.4 KB of the 61,440 B ceiling of every board
+tally (dessen API 1, RV32IMC)
+  card     19,392 B  app.bin 19,280 B, manifest.json 112 B
+  memory   22,560 B  asked for: 22 KB of the 61,440 B ceiling of every board
   flash         0 B  an app lives on the card and runs in memory
 
   where the memory goes
-    code       23,136 B  82.3 %  .text
-    constants   1,111 B   3.9 %  .rodata
-    data          196 B   0.6 %  .data
-    zeroed        824 B   2.9 %  .bss, with the heap's 816 B
-    stack       2,824 B  10.0 %  dessen::stack!(2816), rounded up to 16 bytes
+    code       18,074 B  80.1 %  .text
+    constants   1,143 B   5.0 %  .rodata
+    data           60 B   0.2 %  .data
+    zeroed        992 B   4.3 %  .bss, with the heap's 816 B
+    stack       2,288 B  10.1 %  stack!(2288), rounded up to 16 bytes
 
   boards (every one: at most 61,440 B, 64 KB less a 4 KB buffer)
     ok   X3, X4 (ESP32-C3, no PSRAM)
-    ok   X4 Pro, Picco (PSRAM)
+    ok   X4 Pro, X4C, Sticky, Paper Mono, Metalio, EEGO A4, Picco (ESP32-S3, PSRAM)
 
   largest functions and data
-      2,588 B  function <xpui::screen::runtime::Runtime<tally::screen::Tally>>::build
+      2,218 B  function <xpui::screen::runtime::Runtime<dyn xpui::screen::runtime::page::Page<tally::screen::Msg>>>::build
       …
 
   peaks, run with the keys nnnccnnppb
-    480x800    heap 624 B of 800 B, stack 2,164 B of 2,824 B
-    1072x1448  heap 624 B of 800 B, stack 2,164 B of 2,824 B
+    480x800    heap 704 B of 800 B, stack 1,828 B of 2,288 B
+    1072x1448  heap 704 B of 800 B, stack 1,828 B of 2,288 B
 ```
 
 Each line of the report means:
@@ -258,15 +309,19 @@ Each line of the report means:
 - **card:** what the app's folder takes on the SD card.
 - **memory:** what the image header asks the VM for. The firmware allocates
   exactly that when the app starts. 61,440 B is the most any app may ask
-  for, on every board.
+  for, on every board; an app that `requires` `psram`, what a PSRAM board
+  gives an app (4 MB).
 - **flash:** an app takes no flash. The firmware's dessen runtime costs about
   7 KB of flash once, for every app.
 - **where the memory goes:** the sections of the ELF. The heap of
   `dessen::heap!` is in `.bss`; the stack is the rest, from the end of `.bss`
   to the top.
 - **boards:** every board holds an app to the 61,440 B ceiling: apps must
-  run on boards without PSRAM. An app that `requires` `psram` fits only
-  boards with it.
+  run on boards without PSRAM. An app that `requires` `psram` is held to
+  what a PSRAM board gives it instead, and a board without PSRAM says
+  `unsupported: the app requires psram`. The boards are CrossPoint's: the
+  ESP32-C3 ones (X3, X4) have no PSRAM; every ESP32-S3 one (X4 Pro, X4C,
+  Sticky, Paper Mono, Metalio E-Ink 4, EEGO A4, Picco) has it.
 - **largest:** the biggest functions and data, demangled, to know where to
   cut. `--top N` lists more.
 - **peaks** (`--peaks`): the dessen runtime fills the heap and the stack with
@@ -380,8 +435,11 @@ more than the ceiling or its heap or stack is too tight.
 
 ## dsn test
 
-Builds the test image (the `inspect` feature on, 128 KB allowed) and runs
-every walk in `tests/*.scenarios` on the dessen runtime built in. Each
+Builds the test image (the `inspect` feature on, 128 KB allowed, and
+`--cfg dessen_panic_message`, so a walk whose app panics says the message
+and where: `app panicked: index out of bounds: the len is 3 but the index
+is 7 at src/main.rs:28:16`) and runs every walk in `tests/*.scenarios` on
+the dessen runtime built in. The release image is built without it. Each
 scenario file's goldens are beside it, in `golden/<app>/`.
 [`scenarios.md`](scenarios.md) is the format and what is checked. An app that
 keeps its tests elsewhere names the folder:
@@ -449,8 +507,17 @@ one, as a repository of several apps does (dessen-apps' `make screens`);
 ```sh
 dsn config set firmware.x3 ~/crosspoint-reader/.pio/build/default
 dsn run                                  # a window: use the app by hand
+dsn run --board x4pro --firmware ~/builds/x4pro --save   # run it, and keep it in the app's dsn.toml
 dsn run --board x4pro --headless ready touch:220,160 wait-screen shot:added
 ```
+
+Each board's firmware is kept in the settings (`firmware.<board>`, the
+app's `dsn.toml` first, see [Settings](#settings)): `--board` alone finds it
+there. A board with none set stops with a message saying so. `--firmware
+PATH` runs another one; add `--save` to keep it in the app's `dsn.toml` as
+that board's firmware from then on (written before the run starts, so a
+failed run keeps it too). `dsn config set` and `unset` change the same
+setting by hand.
 
 Builds the release image and stages its card folder, then starts the board's
 firmware in eink-qemu: its command-line tool when it is installed, else its
@@ -466,7 +533,9 @@ card: open it from **Plugins**.
 
 The firmware must be a CrossPoint build with dessen apps (branch
 `feat/dessen-apps`), from the same dessen ABI as the app. An app built
-against a newer `DSN_API_VERSION` does not load.
+against a newer `DSN_API_VERSION` does not load, and neither does an RV32IMC
+app on firmware whose VM is from before compressed instructions, or was built
+without them (`DVM_RVC=0`): build such an app for `riscv32im-unknown-none-elf`.
 
 - **The window** (the default): eink-qemu's desktop window, with interactive
   timing. The app is used with the keys and the mouse there.
@@ -475,6 +544,19 @@ against a newer `DSN_API_VERSION` does not load.
   `build/emulator/<time>-<board>/`: `shots/`, every frame, the firmware's
   log, and `report.html`.
 - **`--turbo`:** quicker, without the device's timing.
+- **Wi-Fi** is on: eink-qemu's network (`PICSimLabWifi`, open) is saved on
+  the card's copy (`/.crosspoint/wifi.json`, as CrossPoint saves a network
+  it joined), so the app's `wifi_connect` joins it with nothing to set up,
+  and reaches the internet and this machine (10.0.2.2) through it. The
+  card's own saved networks are left out of the copy: their passwords are
+  tied to the reader that saved them. `--no-wifi` runs without it, to see how
+  the app does offline; `run.wifi = false` in the app's `dsn.toml` makes that
+  the default, and `--wifi` turns it back on for one run.
+
+When the app panics, the firmware logs why and `dsn run` prints it at the
+end (not with `--web`): `app panicked: out of memory: 1024 bytes
+(/plugins/<app>/app.bin)`. `dsn test` shows the same line as the walk's
+first problem.
 - **`--web`:** eink-qemu's web page (<https://serialx.github.io/eink-qemu/>),
   even with the tool installed; it is also what `dsn run` does without the
   tool. dsn writes the card itself (`build/emulator/<time>-<board>-web/card.img`,
@@ -487,6 +569,175 @@ against a newer `DSN_API_VERSION` does not load.
   from this machine, the page needs no browser permission; the hosted page
   would need Chrome's Local network access to read the files, and cannot ask
   for it. The page has no `--headless` or steps.
+
+## dsn flash
+
+```sh
+dsn flash --board x4pro                          # firmware.x4pro from the settings
+dsn flash --board x3 --firmware ~/builds/x3 --save
+dsn flash --board x4pro --dry-run                # what would be written, no reader needed
+dsn flash --board x4pro --firmware ~/Downloads/firmware.bin --monitor
+```
+
+Writes a CrossPoint firmware onto a reader plugged in over USB, with nothing
+else installed: no PlatformIO, Python or esptool (dsn carries espflash). The
+firmware comes from the settings as for `dsn run` (`firmware.<board>`,
+`--firmware PATH`, `--save`): a build folder (`bootloader.bin`,
+`partitions.bin`, `firmware.bin`), its `firmware.factory.bin`, or a
+`firmware.bin` alone. The boards: `x3`, `x4`, `x4pro`, `eego_a4`,
+`sticky` and `picco` (guarded, below).
+
+The reader is found by Espressif's USB vendor ID (`--port` names it when
+several are plugged in, or it is not found), put into its ROM loader, and
+checked before anything is written:
+
+- its chip is the board's (ESP32-C3 for the X3 and X4, ESP32-S3 for the
+  others), and so is every image's;
+- secure boot and flash encryption are off (with either on, an image nobody
+  signed may never start: dsn writes nothing), and the loader is not in its
+  secure download mode;
+- the partition table ends within the reader's flash;
+- the firmware fits its slot, and the partition table keeps no recovery app
+  beside it (a maker's layout dsn leaves alone).
+
+By default only the firmware is written, into the slot the reader's own
+partition table names, then the boot data that starts it (Arduino's
+`boot_app0`): the bootloader and the table stay as they are. **`--full`**
+writes the build's bootloader and partition table too, as
+`pio run -t upload` does, for a reader laid out differently. dsn shows what
+goes where and writes it: running the command is the go-ahead. The card, its books and the reader's settings are
+not touched. A write cut short leaves the reader in its ROM loader, which
+cannot be erased: run `dsn flash` again.
+
+Only `firmware.bin` is needed (`bootloader.bin` and `partitions.bin` only
+for `--full`), and nothing ties it to dessen or to an app folder: any
+CrossPoint build for the board, such as one downloaded to try a change, is
+flashed the same way, from anywhere. **`--monitor`** shows the reader's log
+once it restarts, as `dsn monitor` does.
+
+Everything dsn finds is shown as it goes: the firmware (its size, and the
+project, version, build date and ESP-IDF its app description names), the
+reader (chip and revision, features, flash size, crystal, MAC, and the app
+it boots now with its description), the partition table the firmware goes
+by with its slot marked, then each check with what it found (`ok` or
+`FAIL`), the plan, and the write. A failed check stops it: nothing is
+written and the reader restarts.
+
+**`--dry-run`** does all of that and writes nothing: with the reader when
+one is plugged in, else from the build alone (with a build folder: a
+`firmware.bin` alone goes where the reader's table says).
+
+The **BOOX Picco** is guarded. Its maker asked CrossPoint to leave its
+bootloader, partition table, boot data and `safeboot` recovery partition as
+they are, so on top of the checks above:
+
+1. **App slot only.** Only `firmware.bin` is written, at `0xE0000` (the
+   stock `app` slot), and nothing below that address: not the boot data,
+   never `--full`. The plan is checked against this floor again on its
+   way to the reader.
+2. **Stock layout.** The reader's partition table must be the Picco's
+   stock one, entry for entry (`partitions_picco.csv` in CrossPoint).
+3. **It boots that slot.** The boot data must already start `app` (as the
+   stock firmware and CrossPoint leave it), so the firmware written is the
+   one that starts.
+4. **eFuses**, as above.
+5. **A backup first.** The first time dsn sees the reader (by MAC), it
+   copies its whole flash (16 MB) and checks the copy against the MD5 the
+   reader computes itself. A later flash reuses it while the boot area is
+   unchanged, else takes a new one. `dsn device restore` writes it back.
+6. **Flash settings.** The firmware's flash mode and size are shown beside
+   the bootloader's, which are the ones used.
+7. **A rehearsal.** The backup, with the plan applied, is booted in
+   eink-qemu's Picco: nothing is written unless it reaches its first
+   screen. eink-qemu is needed for this.
+8. **After the write**, espflash checks every byte's MD5, and dsn waits for
+   CrossPoint's first log line.
+
+On Linux the serial port needs permission (the `dialout` or `uucp` group).
+If dsn cannot reach the loader, start the reader in download mode by hand
+(its maker says how) and run it again.
+
+## dsn device
+
+```sh
+dsn device                           # every reader on USB: what it is
+dsn device backup                    # its whole flash, into dsn's backups
+dsn device backup --to picco.bin
+dsn device restore                   # its newest backup, written back
+dsn device restore picco.bin
+dsn device monitor --reset           # its log (the same as dsn monitor)
+```
+
+Reads every reader on USB (or `--port`) with nothing to set up, no board
+and no firmware: its chip and revision, features, flash size and crystal,
+MAC, security eFuses (secure boot, flash encryption, download mode), the app
+it boots with its name, version and build date, which board it looks like
+(by chip, and the Picco by its stock layout), its newest backup, and its
+partition table. Each reader restarts afterwards. `dsn flash` shows the same
+before it writes.
+
+**`backup`** copies the reader's whole flash, as esptool's
+`read_flash 0 ALL` does, and checks the copy against the MD5 the reader
+computes itself. Beside the image, `<image>.toml` says what it is: MAC,
+chip, flash size, MD5, when. Backups are kept per reader, by MAC, in
+`$DSN_BACKUPS`, else `$XDG_DATA_HOME/dsn/backups`, else
+`~/.local/share/dsn/backups`. **`restore`** writes one back over the whole
+flash, after checking the image is still the one taken (MD5), and that it
+was taken from this reader (MAC), the same chip, the same flash size.
+
+## dsn monitor
+
+```sh
+dsn monitor --board x4pro            # the log, with crashes named from firmware.x4pro's ELF
+dsn monitor --reset                  # restart the reader first, to see it boot
+```
+
+The reader's log over USB until Ctrl-C, as `pio device monitor` shows it
+(`dsn device monitor` is the same command).
+The reader is found as for `dsn flash` (`--port` names it). With the
+firmware's ELF (`firmware.elf` in the board's build folder from the
+settings, or beside `--firmware`'s `.bin`), every code address a line names
+is followed by the function and source line it was in, inlined frames
+included, so a crash's backtrace or registers (`Backtrace:`, `MEPC`, `RA`)
+read as code. The ELF must be the build the reader runs. A dessen app's
+panic (`[DSN] App panicked: ...`) stands out in red. When the reader
+restarts or is unplugged, the monitor waits for it and goes on. In USB
+Drive mode the port belongs to the drive: no log until the reader leaves it.
+
+## dsn install
+
+```sh
+dsn install                          # build, then onto the one CrossPoint card mounted here
+dsn install --to /Volumes/READER --home
+dsn config set install.to /Volumes/READER   # then dsn install alone
+dsn install --board x3 --monitor            # check requires for the X3; then its log
+```
+
+Builds the app, the same release build as `dsn build` (so there is no
+need to run that first), and copies its card folder to `/plugins/<app>/` on the
+reader's card while it is mounted on this computer: the reader's **USB
+Drive** (boards with USB mass storage: X4 Pro, X4C, EEGO A4, Paper Mono,
+Metalio), or the card itself in a card reader, for any board. A mounted
+card is found by its `.crosspoint` folder (`/Volumes` on macOS, `/media`
+and `/run/media` on Linux, drive letters on Windows); `--to PATH`, or the
+settings' `install.to`, names one.
+The app's files are written over an earlier install's, and nothing is
+deleted: what the app saved beside them stays. Nothing else on the card
+changes. **`--home`** also makes it the Home screen (as `dsn run` does), so
+it opens at boot. Then the card is ejected, so the reader takes it back:
+`diskutil eject` on macOS; on Linux `udisksctl unmount` and `power-off`, as
+the file manager does, else `umount`; on Windows dsn says to eject it. Only
+a mount point is ejected, never the disk a folder sits on. `--no-eject`
+leaves it mounted. `--home`/`--no-home` and `--eject`/`--no-eject` override
+the settings' `install.home` and `install.eject` for one run.
+
+Before building, the manifest's `requires` is checked against the reader's
+board (`--board`, else `run.board`): an app the board cannot drive is not
+installed, as the reader would not open it. Every board has buttons; the
+X4 Pro, Picco, EEGO A4 and Sticky have touch and PSRAM, the X3 and X4
+neither. With no board known, dsn says what the app requires and goes on.
+**`--monitor`** then waits for the reader on USB (its card back in it, or
+out of USB Drive) and shows its log, as `dsn monitor` does.
 
 ## dsn changelog
 
