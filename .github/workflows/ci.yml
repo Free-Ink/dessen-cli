@@ -24,8 +24,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: Free-Ink/dessen
-          # Temporary: improvements-on-sdk until its pull request is merged into master.
-          ref: improvements-on-sdk
           path: vendor/dessen
       - name: Read the FreeInk SDK pin
         id: sdk
