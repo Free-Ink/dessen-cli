@@ -99,7 +99,7 @@ through a small C interface (`native/dessen_runtime.h`). It finds them in:
 It needs a C++17 compiler. zlib and OpenSSL are compiled in (OpenSSL with the
 default `vendored-openssl` feature; `--no-default-features` links the
 system's libcrypto instead). `dsn --version` names the dessen it carries:
-`dsn 0.1.0 (dessen 0.1.0)`, the version new goldens record.
+`dsn 0.2.0 (dessen 0.2.0)`, the version new goldens record.
 
 ## Releasing
 

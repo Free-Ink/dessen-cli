@@ -826,11 +826,11 @@ used up, both commands say so and when they come back. A token in
 ## dsn doctor
 
 ```
-dsn 0.1.0
+dsn 0.2.0
   ok    settings: /Users/me/.config/dsn/config.toml
   ok    cargo: /Users/me/.cargo/bin/cargo
   ok    rustup: /Users/me/.cargo/bin/rustup
-  ok    runtime: dessen 0.1.0, built in
+  ok    runtime: dessen 0.2.0, built in
   ok    emulator: /Applications/eink-qemu.app/Contents/MacOS/eink-qemu (eink-qemu 0.9.3, where it is usually installed)
   ok    firmware.x3: /Users/me/crosspoint-reader/.pio/build/default
 ```

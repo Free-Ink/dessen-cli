@@ -72,11 +72,11 @@ never raise `SCREEN_TOLERANCE` to make a failure go away.
 ### Which dessen drew a golden
 
 Each app's golden folder holds `version`, the dessen that drew it (`dessen
-0.1.0`; `dsn --version` names the dessen it carries). A new screen and `--update` write it; a
+0.2.0`; `dsn --version` names the dessen it carries). A new screen and `--update` write it; a
 plain run leaves it alone.
 
 When a picture differs from a golden another version drew, the failure says
-so: "the golden was drawn by dessen 0.0.9 and this is dessen 0.1.0: a
+so: "the golden was drawn by dessen 0.1.0 and this is dessen 0.2.0: a
 renderer change, not a broken screen?". A run notes the old version even when
 every picture still matches. A dessen whose pictures change (a FreeInk SDK
 bump, a renderer fix) gets a new version, so an app sees why its goldens

@@ -61,7 +61,7 @@ pub struct Player {
     counted: u64,
 }
 
-/// The runtime's version, which new goldens record: `0.1.0`.
+/// The runtime's version, which new goldens record: `0.2.0`.
 pub fn version() -> String {
     runtime::version().to_string()
 }
