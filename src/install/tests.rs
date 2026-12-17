@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use crate::install::{install, is_card, pick_card};
+use crate::install::{built_apps, install, is_card, pick_card};
 
 fn scratch(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("dsn-install-{name}-{}", std::process::id()));
@@ -101,4 +101,26 @@ fn an_app_needs_what_its_board_has() {
         );
     }
     assert_eq!(unmet(&words(&["stylus"]), Board::Picco.has()), ["stylus"]);
+}
+
+#[test]
+fn finds_a_built_app_or_the_apps_in_a_folder() {
+    let root = scratch("built");
+    for name in ["dice", "hello"] {
+        fs::create_dir_all(root.join("plugins").join(name)).unwrap();
+        fs::write(root.join("plugins").join(name).join("app.bin"), b"image").unwrap();
+    }
+    fs::create_dir_all(root.join("plugins/notes")).unwrap();
+    let names = |folder: PathBuf| -> Vec<String> {
+        built_apps(&folder)
+            .unwrap()
+            .into_iter()
+            .map(|(_, name)| name)
+            .collect()
+    };
+    assert_eq!(names(root.join("plugins/dice")), ["dice"]);
+    assert_eq!(names(root.join("plugins")), ["dice", "hello"]);
+    assert!(built_apps(&root.join("plugins/notes")).is_err());
+    assert!(built_apps(&root.join("gone")).is_err());
+    fs::remove_dir_all(&root).unwrap();
 }

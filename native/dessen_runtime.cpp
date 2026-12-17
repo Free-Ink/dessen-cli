@@ -189,6 +189,14 @@ int dessen_state(const dessen_session* session, int32_t* status) {
   return session->session->ended() ? DESSEN_ENDED : DESSEN_WAITING;
 }
 
+int dessen_back_button(const dessen_session* session, int32_t rect[4]) {
+  if (!session || !rect || session->startCode) return 0;
+  const freeink::ui::Rect& back = session->session->backButton();
+  if (back.empty()) return 0;
+  rect[0] = back.x, rect[1] = back.y, rect[2] = back.width, rect[3] = back.height;
+  return 1;
+}
+
 const uint8_t* dessen_png(dessen_session* session, size_t* length) {
   if (!session || !length) return nullptr;
   try {

@@ -49,8 +49,8 @@ pub enum Command {
     Flash(flash::Arguments),
     /// What the readers on USB are; back up, restore or watch one
     Device(device::Arguments),
-    /// Build the app (as `dsn build` does) and put it on the reader's card, mounted here
-    /// (its USB Drive, or the card itself)
+    /// Build the app (as `dsn build` does), or take apps already built, and put it on the
+    /// reader's card, mounted here (its USB Drive, or the card itself)
     Install(install::Arguments),
     /// Show a reader's log over USB until Ctrl-C, with a crash's addresses named
     Monitor(monitor::Arguments),

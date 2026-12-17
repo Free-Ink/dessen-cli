@@ -58,6 +58,7 @@ unsafe extern "C" {
     fn dessen_error(session: *const RawSession, length: *mut usize) -> *const u8;
     fn dessen_state(session: *const RawSession, status: *mut i32) -> c_int;
     fn dessen_png(session: *mut RawSession, length: *mut usize) -> *const u8;
+    fn dessen_back_button(session: *const RawSession, rect: *mut i32) -> c_int;
 }
 
 /// `DESSEN_ENDED` and `DESSEN_FAILED` (anything else is `DESSEN_WAITING`).
@@ -209,6 +210,15 @@ impl Handle {
         // SAFETY: the session is alive and `status` is a local.
         let state = unsafe { dessen_state(self.session.as_ptr(), &raw mut status) };
         (state, status)
+    }
+
+    /// The rect the app gave `back_button` (x, y, width, height), if any.
+    pub fn back_button(&self) -> Option<[i32; 4]> {
+        let mut rect = [0; 4];
+        // SAFETY: the session is alive and `rect` is a local of four i32s,
+        // which dessen_back_button writes and nothing else.
+        let kept = unsafe { dessen_back_button(self.session.as_ptr(), rect.as_mut_ptr()) };
+        (kept == 1).then_some(rect)
     }
 
     pub fn png(&self) -> Option<Vec<u8>> {

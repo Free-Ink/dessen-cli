@@ -162,3 +162,36 @@ fn a_text_shows_only_inside_the_clip_it_was_drawn_under() {
         "boxes that don't meet leave nothing"
     );
 }
+
+/// A frame the runner held off the panel (the Back that stopped a download
+/// on its way) is not a frame: the next is what is drawn after it. Shown
+/// after all (`# unheld`), it comes ahead of what is drawn since.
+#[test]
+fn a_held_frame_is_dropped_or_shown_ahead_of_what_follows() {
+    let lines = [
+        "fill 0,0 1x1 c4",
+        "describe 0,0 1x1 bar | Stopped",
+        "# held",
+        "fill 0,0 2x2 c4",
+        "refresh",
+        "fill 0,0 3x3 c4",
+        "# held",
+        "fill 0,0 4x4 c4",
+        "# unheld",
+        "refresh",
+    ]
+    .map(String::from)
+    .to_vec();
+    let run = read_run(&lines).unwrap();
+    let widths = |frame: usize| -> Vec<i32> {
+        run.frames[frame]
+            .ops
+            .iter()
+            .map(|drawn| drawn.rect.width)
+            .collect()
+    };
+    assert_eq!(run.frames.len(), 2);
+    assert_eq!(widths(0), [2]);
+    assert!(run.frames[0].reports.is_empty(), "the held report goes too");
+    assert_eq!(widths(1), [3, 4]);
+}

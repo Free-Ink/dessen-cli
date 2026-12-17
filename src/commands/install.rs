@@ -1,5 +1,7 @@
 //! `dsn install`: builds the app and puts it on the reader's card, mounted
 //! on this computer (the reader's USB Drive, or the card in a card reader).
+//! Given folders, it puts those apps there as they were built, with no
+//! project: what someone else built and sent (`app.bin` and its manifest).
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -15,14 +17,19 @@ use crate::compile::{CargoOptions, card_folder};
 use crate::emulator::Board;
 use crate::emulator::card::home_app::with_home_app;
 use crate::flash::device::wait_for_reader;
-use crate::install::{eject, install, pick_card};
-use crate::project::manifest::{requirements_of, unmet};
+use crate::install::{built_apps, eject, install, pick_card};
+use crate::project::manifest::{require_valid_at, requirements_of, unmet};
 use crate::project::{Project, manifest};
 use crate::settings::files::Layers;
 
 #[derive(Args)]
 #[allow(clippy::struct_excessive_bools, reason = "each is a command-line flag")]
 pub struct Arguments {
+    /// Built apps to install as they are, instead of building this one: an app's
+    /// folder (its app.bin and manifest.json, as dsn build leaves it in
+    /// build/plugin/), or a folder of them, as a card's plugins/ folder
+    #[arg(value_name = "BUILT")]
+    built: Vec<PathBuf>,
     /// The card's folder, as mounted (default: the settings' install.to, else the one
     /// CrossPoint card mounted)
     #[arg(long, value_name = "PATH")]
@@ -55,8 +62,6 @@ pub struct Arguments {
 }
 
 pub fn run(folder: &Path, arguments: &Arguments) -> Result<ExitCode> {
-    let project = Project::find(folder)?;
-    manifest::require_valid(&project)?;
     let settings = Layers::load(folder)?.merged();
     let to = arguments.to.as_deref().or(settings.install.to.as_deref());
     let home =
@@ -64,22 +69,21 @@ pub fn run(folder: &Path, arguments: &Arguments) -> Result<ExitCode> {
     let eject_card = either(arguments.eject, arguments.no_eject)
         .unwrap_or(settings.install.eject.unwrap_or(true));
     let board = arguments.board.or_else(|| pick_board(None, &settings).ok());
-    check_requires(&project, board)?;
-    let card = pick_card(to)?;
-    let release = compile::release(&project, CargoOptions::from(&arguments.cargo))?;
-    let plugin = card_folder::stage(&project, &release)?;
-    let bytes = std::fs::metadata(&release.image).map_or(0, |found| found.len());
-    println!(
-        "built     {} ({bytes} bytes, as dsn build makes it)",
-        project.show(&release.image)
-    );
-    let destination = install(&plugin, &card, &project.binary)?;
-    println!("installed {}", destination.display());
-    if home {
-        set_home(&card, &project.binary)?;
+    let apps = if arguments.built.is_empty() {
+        build(folder, arguments, board, to)?
+    } else {
+        built(&arguments.built, board, home, to)?
+    };
+    let card = &apps.card;
+    for (plugin, binary) in &apps.plugins {
+        let destination = install(plugin, card, binary)?;
+        println!("installed {}", destination.display());
+    }
+    if home && let [(_, binary)] = apps.plugins.as_slice() {
+        set_home(card, binary)?;
     }
     if eject_card {
-        eject(&card)?;
+        eject(card)?;
         println!("ejected   {}: open the app from Plugins", card.display());
     }
     if arguments.monitor {
@@ -93,11 +97,66 @@ pub fn run(folder: &Path, arguments: &Arguments) -> Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// The card, and each app's folder to copy there with its name on the card.
+struct Apps {
+    card: PathBuf,
+    plugins: Vec<(PathBuf, String)>,
+}
+
+/// The app in `folder`, checked and built as `dsn build` builds it.
+fn build(
+    folder: &Path,
+    arguments: &Arguments,
+    board: Option<Board>,
+    to: Option<&Path>,
+) -> Result<Apps> {
+    let project = Project::find(folder)?;
+    manifest::require_valid(&project)?;
+    check_requires(&project.manifest, board)?;
+    let card = pick_card(to)?;
+    let release = compile::release(&project, CargoOptions::from(&arguments.cargo))?;
+    let plugin = card_folder::stage(&project, &release)?;
+    let bytes = std::fs::metadata(&release.image).map_or(0, |found| found.len());
+    println!(
+        "built     {} ({bytes} bytes, as dsn build makes it)",
+        project.show(&release.image)
+    );
+    Ok(Apps {
+        card,
+        plugins: vec![(plugin, project.binary.clone())],
+    })
+}
+
+/// The built apps in `folders`, each checked as a built one would be, and
+/// all of them before any is copied: one the reader would refuse stops
+/// the install.
+fn built(folders: &[PathBuf], board: Option<Board>, home: bool, to: Option<&Path>) -> Result<Apps> {
+    let mut plugins = Vec::new();
+    for folder in folders {
+        plugins.extend(built_apps(folder)?);
+    }
+    if home && plugins.len() != 1 {
+        bail!(
+            "--home makes one app the Home screen, and {} are named: install that one alone",
+            plugins.len()
+        );
+    }
+    for (plugin, binary) in &plugins {
+        let manifest = plugin.join("manifest.json");
+        require_valid_at(&manifest, &manifest.display().to_string())?;
+        let bytes = std::fs::metadata(plugin.join("app.bin")).map_or(0, |found| found.len());
+        println!("app       {binary} ({bytes} bytes, as built)");
+        check_requires(&manifest, board)?;
+    }
+    let card = pick_card(to)?;
+    Ok(Apps { card, plugins })
+}
+
 /// Refuses an app the board cannot drive, as the reader would: its
 /// manifest's `requires` against what the board has. Said, not checked,
 /// when no board is known.
-fn check_requires(project: &Project, board: Option<Board>) -> Result<()> {
-    let requires = requirements_of(&project.manifest);
+fn check_requires(manifest: &Path, board: Option<Board>) -> Result<()> {
+    let requires = requirements_of(manifest);
     if requires.is_empty() {
         return Ok(());
     }

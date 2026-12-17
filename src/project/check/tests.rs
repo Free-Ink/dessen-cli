@@ -1,6 +1,7 @@
 use crate::findings::{Findings, Level};
 use crate::project::Project;
 use crate::project::check::cargo::cargo;
+use crate::project::check::image::image;
 use crate::project::check::linking::{defined, inlines, link_settings};
 use crate::project::check::menu_entry::manifest_file;
 use crate::project::check::toolchain::toolchain;
@@ -294,6 +295,58 @@ fn scenario_files_of_one_app_share_its_goldens() {
         [
             "Good tests/browse.scenarios: 1 walks, each with its golden",
             "Good tests/long.scenarios: 1 walks, each with its golden",
+        ]
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// An image built for RV32IMC is warned: a device's default VM refuses it.
+#[test]
+fn a_compressed_image_is_warned() {
+    let folder = std::env::temp_dir().join(format!("dsn-check-compressed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).expect("a folder");
+    std::fs::write(
+        folder.join("Cargo.toml"),
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+    )
+    .expect("written");
+    let project = Project::find(&folder).expect("an app");
+    let levels = |version: u32| {
+        let mut header = Vec::new();
+        for word in [0x314e_5344_u32, 32_768, 16, version] {
+            header.extend_from_slice(&word.to_le_bytes());
+        }
+        let path = project.release_image();
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+        std::fs::write(&path, header).expect("written");
+        let mut findings = Findings::default();
+        image(&project, &mut findings);
+        findings
+            .list
+            .into_iter()
+            .map(|finding| (finding.level, finding.message))
+            .collect::<Vec<_>>()
+    };
+    let shown = project.show(&project.release_image());
+    assert_eq!(
+        levels(1),
+        [(
+            Level::Good,
+            format!("{shown}: dessen API 1, RV32IM, asks for 32,768 B")
+        )]
+    );
+    assert_eq!(
+        levels(0x8000_0001),
+        [
+            (
+                Level::Good,
+                format!("{shown}: dessen API 1, RV32IMC, asks for 32,768 B")
+            ),
+            (
+                Level::Warning,
+                format!("{shown} uses compressed instructions")
+            ),
         ]
     );
     let _ = std::fs::remove_dir_all(&folder);

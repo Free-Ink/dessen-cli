@@ -8,10 +8,11 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
-/// The targets a dessen app is built for: RV32IMC, whose compressed
-/// instructions make the code about a quarter smaller, and RV32IM, which also
-/// runs on a VM built without them (dessen's `DVM_RVC=0`).
-pub const TARGETS: [&str; 2] = ["riscv32imc-unknown-none-elf", "riscv32im-unknown-none-elf"];
+/// The targets a dessen app is built for: RV32IM, which every VM runs
+/// (a device's default, dessen's `DVM_RVC=0`), and RV32IMC, whose compressed
+/// instructions make the code about a quarter smaller but which only a VM
+/// built with `DVM_RVC=1` runs.
+pub const TARGETS: [&str; 2] = ["riscv32im-unknown-none-elf", "riscv32imc-unknown-none-elf"];
 
 /// The target an app is built for unless its `.cargo/config.toml` names one.
 pub const TARGET: &str = TARGETS[0];

@@ -1,6 +1,9 @@
 //! Compiles dessen's desktop runner (without its `main`)
 //! and the C interface in `native/` into one static library, as dessen's
-//! Makefile compiles `build/dessen`.
+//! Makefile compiles `build/dessen-rvc`: with the desktop calls
+//! (`DESSEN_DESKTOP`: describe, panic), which a firmware leaves out, and a VM
+//! with the compressed instructions (`DVM_RVC=1`), so dsn runs an app built
+//! for RV32IM or RV32IMC.
 //!
 //! The sources come from a dessen checkout and a FreeInk SDK checkout:
 //! `DESSEN_DIR` and `FREEINK_SDK_DIR`, else `vendor/dessen` and
@@ -18,7 +21,7 @@ use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
 /// The runner's C++ sources, in dessen (Makefile: `RUNNER_SRC`, the binding,
-/// the desktop services and their image decoder, `build/image.o`).
+/// the desktop services and their image converter, `build/image.o`).
 const DESSEN_SOURCES: [&str; 5] = [
     "host/Session.cpp",
     "host/Png.cpp",
@@ -28,7 +31,7 @@ const DESSEN_SOURCES: [&str; 5] = [
 ];
 
 /// What the sources read besides themselves: a change rebuilds.
-const DESSEN_WATCHED: [&str; 18] = [
+const DESSEN_WATCHED: [&str; 20] = [
     "vm",
     "sdk/dessen_abi.h",
     "sdk/dessen_calls.h",
@@ -39,6 +42,8 @@ const DESSEN_WATCHED: [&str; 18] = [
     "host/Png.cpp",
     "host/Png.h",
     "host/Snapshot.h",
+    "host/Describe.h",
+    "host/Manifest.h",
     "host/TraceTarget.h",
     "host/Input.h",
     "host/DesktopServices.h",
@@ -108,20 +113,27 @@ fn main() {
         env::var("TARGET").expect("cargo sets TARGET")
     );
 
-    // The interpreter, C (Makefile: build/dessen_vm.o).
+    // The interpreter, C (Makefile: build/dessen_vm-rvc.o), with the
+    // compressed instructions: a device's default VM has none and refuses
+    // an RV32IMC app, but dsn runs both.
     let vm_sources = [dessen.join("vm/dessen_vm.c")];
     let mut vm = cc::Build::new();
     vm.files(&vm_sources)
         .include(dessen.join("vm"))
         .include(dessen.join("sdk"))
+        .define("DVM_RVC", "1")
         .opt_level(2)
         .warnings(false);
 
-    // The runner and the binding, C++17 (Makefile: HOSTFLAGS and SNAPFLAGS).
+    // The runner and the binding, C++17 (Makefile: HOSTFLAGS and SNAPFLAGS),
+    // with the desktop calls; `DVM_RVC` as the interpreter has it, for every
+    // file that includes `vm/dessen_vm.h`.
     let mut runner = cc::Build::new();
     runner
         .cpp(true)
         .std("c++17")
+        .define("DESSEN_DESKTOP", None)
+        .define("DVM_RVC", "1")
         .opt_level(2)
         .warnings(false)
         .include(manifest_dir.join("native"))

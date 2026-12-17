@@ -143,10 +143,10 @@ and what to do about it:
 - **Cargo.toml:** it depends on `dessen`, has the `inspect` feature, and has
   a release profile that aborts on panic and optimizes for size.
 - **Compiler:** `rust-toolchain.toml` pins one and names the app's target:
-  `[build] target` in its `.cargo/config.toml`, `riscv32imc-unknown-none-elf`
-  (compressed instructions, the default) or `riscv32im-unknown-none-elf`
-  (which a VM built without them, `DVM_RVC=0`, runs too). Any other target is
-  an error.
+  `[build] target` in its `.cargo/config.toml`, `riscv32im-unknown-none-elf`
+  (the default, which a device's VM runs) or `riscv32imc-unknown-none-elf`
+  (compressed instructions, about a quarter smaller, which only a VM built
+  with `DVM_RVC=1` runs). Any other target is an error.
 - **Linking:** `.cargo/config.toml` links with `dessen.ld`, and `APP_MEM` is
   64 KB at most (an error above).
 - **Manifest:**
@@ -173,7 +173,10 @@ and what to do about it:
   61,440 B, the ceiling of every board (64 KB less a 4 KB buffer kept free).
   An app that needs more is cut down, or, until it can be, gives up the
   boards without PSRAM: its manifest `requires` `psram`, and it is held to
-  what a PSRAM board gives an app (4 MB) instead.
+  what a PSRAM board gives an app (4 MB) instead. An image with compressed
+  instructions (RV32IMC) is a warning: a device's VM is built without them
+  (`DVM_RVC=0`, the default) and refuses it. dsn's own runtime has them, so
+  its screen tests run both.
 - **Budget,** once both builds are there (`dsn build --test`): the release
   build against [the budget](#the-budget) in Cargo.toml, and
   `dessen::heap!` and `dessen::stack!` against the walks' peaks (as
@@ -251,7 +254,7 @@ says.
 ## dsn build
 
 Builds the release image with the app's own toolchain (`cargo build --release
---target riscv32imc-unknown-none-elf`, or the target its `.cargo/config.toml`
+--target riscv32im-unknown-none-elf`, or the target its `.cargo/config.toml`
 names, into `build/release/`). Then it cuts
 `build/<app>.bin` out of the ELF, as `objcopy -O binary` does, and stages the
 folder for the card:
@@ -279,7 +282,7 @@ manifest = "../../nook_xpui.json"
 ## dsn report
 
 ```
-tally (dessen API 1, RV32IMC)
+tally (dessen API 1, RV32IM)
   card     19,392 B  app.bin 19,280 B, manifest.json 112 B
   memory   22,560 B  asked for: 22 KB of the 61,440 B ceiling of every board
   flash         0 B  an app lives on the card and runs in memory
@@ -534,8 +537,9 @@ card: open it from **Plugins**.
 The firmware must be a CrossPoint build with dessen apps (branch
 `feat/dessen-apps`), from the same dessen ABI as the app. An app built
 against a newer `DSN_API_VERSION` does not load, and neither does an RV32IMC
-app on firmware whose VM is from before compressed instructions, or was built
-without them (`DVM_RVC=0`): build such an app for `riscv32im-unknown-none-elf`.
+app on firmware whose VM was built without compressed instructions
+(`DVM_RVC=0`, the default) or is from before them: build such an app for
+`riscv32im-unknown-none-elf`, the default.
 
 - **The window** (the default): eink-qemu's desktop window, with interactive
   timing. The app is used with the keys and the mouse there.
@@ -711,6 +715,8 @@ dsn install                          # build, then onto the one CrossPoint card 
 dsn install --to /Volumes/READER --home
 dsn config set install.to /Volumes/READER   # then dsn install alone
 dsn install --board x3 --monitor            # check requires for the X3; then its log
+dsn install ~/Downloads/word-game           # an app built elsewhere, as it was sent
+dsn install sd/plugins --board x4pro        # every built app in a folder
 ```
 
 Builds the app, the same release build as `dsn build` (so there is no
@@ -738,6 +744,15 @@ X4 Pro, Picco, EEGO A4 and Sticky have touch and PSRAM, the X3 and X4
 neither. With no board known, dsn says what the app requires and goes on.
 **`--monitor`** then waits for the reader on USB (its card back in it, or
 out of USB Drive) and shows its log, as `dsn monitor` does.
+
+**Built apps.** Given folders, `dsn install` builds nothing and needs no
+project: it installs apps as they were built, say one a developer sent you
+to try before its code is out. Each folder is a built app, its `app.bin`
+and `manifest.json` (and any files beside them), as `dsn build` leaves it
+in `build/plugin/<app>/`; or a folder of them, as a card's `plugins/`. An
+app goes to `/plugins/<folder's name>/`. Every app's manifest and
+`requires` are checked before any is copied, so one the reader would
+refuse leaves the card as it was. `--home` takes one app.
 
 ## dsn changelog
 

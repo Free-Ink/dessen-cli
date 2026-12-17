@@ -83,6 +83,10 @@ const char* dessen_error(const dessen_session* session, size_t* length);
 // DESSEN_WAITING, DESSEN_ENDED or DESSEN_FAILED, and the runner's status.
 int dessen_state(const dessen_session* session, int32_t* status);
 
+// The rect the app gave back_button, where a tap is Back: 1 with it in
+// rect (x, y, width, height, panel pixels), or 0 when the app keeps none.
+int dessen_back_button(const dessen_session* session, int32_t rect[4]);
+
 // The last refreshed frame as a PNG (a 1-bit gray picture, a set bit white);
 // NULL when nothing was refreshed or the session draws no pictures.
 const uint8_t* dessen_png(dessen_session* session, size_t* length);

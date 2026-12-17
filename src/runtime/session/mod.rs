@@ -133,6 +133,13 @@ impl Session {
         self.answer()
     }
 
+    /// Where a tap is Back: the rect the app gave `back_button` (x, y,
+    /// width, height, panel pixels), `None` when it keeps none.
+    #[must_use]
+    pub fn back_button(&self) -> Option<[i32; 4]> {
+        self.handle.back_button()
+    }
+
     /// The last refreshed frame as a PNG: 1-bit gray, a set bit white. `None` when nothing was
     /// refreshed, or the session draws no pictures.
     #[must_use]

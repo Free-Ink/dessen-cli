@@ -6,12 +6,24 @@ GitHub release takes its section as its notes.
 
 ## Unreleased
 
-- The dessen runtime compiled in has background downloads
-  (`dsn_download_start`, `DSN_EV_DOWNLOAD`): a fixture's download now comes
-  in steps, its head then a quarter at each, and `net=`'s new `<file>.stall`
-  (a byte count) stops it there as a server gone silent, so a walk can end
-  on an app's progress popup or its blocking "Loading". See
-  `docs/scenarios.md`.
+- `dsn install FOLDER…` installs apps already built, with no project and no
+  build: an app's folder (`app.bin` and `manifest.json`, as `dsn build`
+  leaves it) or a folder of them, as a card's `plugins/`. Each is checked as
+  a built app is (manifest, `requires` for the board) before any is copied;
+  `--home` takes one app.
+- A walk's `@back` taps the rect the app gave `back_button` when the frame
+  on screen shows no arrow (a popup a parked app drew alone), where a tap
+  is Back, as on a device (`dessen_back_button` in the runtime's C
+  interface).
+- The compiled-in runtime is dessen's smaller call set: its desktop calls
+  (`dsn_describe`, `dsn_panic`) are built in with `DESSEN_DESKTOP`, as a
+  device's firmware leaves them out, and `host/Image.cpp` is now the
+  desktop's `image_convert` (a JPEG or PNG made a 1-bit BMP, as a device's
+  cover converter makes it). `dsn_fetch_to_sd` takes a request head (`GET <url>` and
+  header lines); a `net=` fixture answers it with `x.status`, `x.require`
+  (the request headers it needs, else 401) and `x.stall` (a server gone
+  silent until `b` cancels it). See `docs/scenarios.md`. Build dsn against
+  a dessen with the smaller call set.
 - The text rule lets a fill hide where two texts meet: a popup drawn with
   the screen, its panel cutting through a line of the content, no longer
   reads as two texts on top of each other. Before, the fill had to cover
@@ -133,20 +145,12 @@ GitHub release takes its section as its notes.
   update from one of them no longer rewrites `walks.txt` from that file alone
   and removes the other files' pictures. `walks.txt` now lists the walks in
   the order of their files' names.
-- The compiled-in runtime has dessen's `dsn_http_request_to_sd` and
-  `dsn_http_response_head`, and a `net=` fixture can answer with headers:
-  beside `x`, `x.headers` gives its response headers and `x.require` the
-  request headers it needs, else it answers 401 (`Name: value` lines). Build
-  dsn against a dessen with the calls.
 - The screen checks read a solid light-grey rounded fill (`DSN_LIGHT_GRAY`)
   as a selection highlight, xpui's focus look, not as a button: a focused
   solid button with the grey round it is one button (no more `button "Retry"
   is 2 things`), and a focused tag's grey capsule is no tap target (`taps`).
   Goldens whose `.elements` recorded the highlight as a button lose it (bless
   them). A dithered grey, a dark grey or a grey outline counts as before.
-- The compiled-in runtime has dessen's `dsn_image_draw`: a screen test draws
-  a cover from the storage folder straight into the frame, as a device does,
-  with no pixels on the app's heap. Build dsn against a dessen with the call.
 - `dsn test` builds its test image with `--cfg dessen_panic_message`, so a
   walk whose app panics shows dessen's whole message and where (`app
   panicked: index out of bounds: the len is 3 but the index is 7 at
@@ -158,20 +162,19 @@ GitHub release takes its section as its notes.
   (`index out of bounds: the len is 3 but the index is 7 at
   src/main.rs:28:16`). `dsn run` prints the same line when the firmware
   logs one. Build dsn against a dessen with `dsn_panic(text)` (call 6).
-- The compiled-in runtime has `host/Image.cpp`, dessen's desktop JPEG and
-  PNG decoder (stb_image inside), so a screen test whose storage folder holds
-  a cover shows it as a device would (`dsn_image_draw`).
-- Apps build for RV32IMC by default: dessen's VM decodes the compressed
-  instructions, which make an app's code about a quarter smaller. dsn builds
-  for the target the app's `.cargo/config.toml` names (`[build] target`),
-  `riscv32imc-unknown-none-elf` when it names none; `riscv32im-unknown-none-elf`
-  apps still build, test and report. `dsn check` takes either in
-  `rust-toolchain.toml` (riscv32imc is no longer an error) and fails any other
-  target. `dsn report` and `dsn check` name the instruction set from the image
+- Apps may build for RV32IMC: dessen's VM decodes the compressed
+  instructions when built with `DVM_RVC=1`, and they make an app's code about
+  a quarter smaller. dsn builds for the target the app's `.cargo/config.toml`
+  names (`[build] target`), `riscv32im-unknown-none-elf` when it names none,
+  the instruction set a device's VM runs (`DVM_RVC=0`, its default); the
+  template is on riscv32im. `dsn check` takes `riscv32imc-unknown-none-elf`
+  too (no longer an error), fails any other target, and warns of an image
+  with compressed instructions, which a device's default VM refuses.
+  `dsn report` and `dsn check` name the instruction set from the image
   header's compressed bit (`dessen API 1, RV32IMC`; `--json` adds
   `compressed`), and `--by` charges 2-byte instructions as 2 bytes. The
-  template is on riscv32imc. The compiled-in runtime is dessen's, with its
-  decoder: build dsn against a dessen with RV32C.
+  compiled-in runtime is dessen's with `DVM_RVC=1`, so the screen tests run
+  either: build dsn against a dessen with RV32C.
 - `dsn check` takes xpui-dessen as an xpui app's route to the device: an app needs dessen or xpui-dessen, and one with both is warned (xpui-dessen's `system`, `heap!` and `stack!` replace a direct dessen dependency). Messages name `heap!` and `stack!` without a crate. The xpui template depends on xpui-dessen alone.
 - Every board holds an app to 61,440 B, 64 KB less a 4 KB buffer: `dsn check`
   fails an image that asks for more, and an `APP_MEM` over 64 KB, and

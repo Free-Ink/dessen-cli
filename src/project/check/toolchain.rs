@@ -1,5 +1,5 @@
 //! rust-toolchain.toml: a pinned compiler that builds the app's target,
-//! RV32IMC or RV32IM.
+//! RV32IM or RV32IMC.
 
 use crate::findings::Findings;
 use crate::project::check::cargo::nearest;
@@ -11,7 +11,8 @@ pub(super) fn toolchain(project: &Project, findings: &mut Findings) {
         findings.error(
             format!("the app is built for {target}"),
             format!(
-                "the VM runs {} (the default) or {}: set [build] target in .cargo/config.toml",
+                "a device's VM runs {}, and {} when built with DVM_RVC=1: \
+                 set [build] target in .cargo/config.toml",
                 TARGETS[0], TARGETS[1]
             ),
         );

@@ -143,6 +143,11 @@ impl Player {
         Some(used)
     }
 
+    /// Where a tap is Back now, as the app told the runner (`back_button`).
+    pub fn back_button(&self) -> Option<[i32; 4]> {
+        self.session.back_button()
+    }
+
     /// The last refreshed frame as a PNG, empty when nothing was refreshed.
     pub fn png(&self) -> Vec<u8> {
         if self.state == State::Failed {

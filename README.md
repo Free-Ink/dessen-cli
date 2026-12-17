@@ -43,7 +43,7 @@ binaries) and `cargo install dessen-cli` (compiled here: a C++ compiler and
 about two minutes) will work too.
 
 That is all: the dessen runtime and OpenSSL are inside `dsn`, and the Rust an
-app builds with (its version and the `riscv32imc-unknown-none-elf` target) is
+app builds with (its version and the `riscv32im-unknown-none-elf` target) is
 installed by rustup from the app's own `rust-toolchain.toml` the first time
 it builds. Nothing to clone.
 
@@ -72,6 +72,7 @@ dsn run                  # on a reader's firmware, in eink-qemu (or its web page
 dsn flash --board x4pro  # the board's firmware onto a reader plugged in over USB
 dsn device               # what the readers on USB are (backup, restore, monitor)
 dsn install              # build, then the app onto the reader's card (its USB Drive, or the card itself)
+dsn install FOLDER       # an app already built (app.bin and manifest.json), or a folder of them
 dsn monitor --reset      # the reader's log, a crash's addresses named
 ```
 

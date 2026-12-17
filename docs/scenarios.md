@@ -114,7 +114,7 @@ check "How to Play" below "Rules"
 | `expect="text"` | Text the final screen must show. A walk that missed its target fails as "did not reach its screen", not as a changed picture. Give it to every walk with a pixel tap. |
 | `board=touch\|buttons\|both` | The board's input. Every board has PSRAM, so an app whose manifest `requires` `psram` runs. |
 | `fs=<folder>` | The storage root: a copy of this folder, named relative to the scenario file (`fs=fixtures/full-shelf`), made fresh for each run, so the app never writes to your tests. Several folders, `fs=a,b`, are copied one over the other. `fs=empty` is an empty storage root; without `fs=` the app has no storage. |
-| `net=<folder>` | The network fixtures, a folder named the same way: a request for `https://example.test/api/x` reads `<folder>/example.test/api/x`, and optional files beside it answer as a server would: `x.status` its HTTP status, `x.headers` its response headers and `x.require` the request headers it needs, else it answers 401 (`Name: value` lines; dessen's `DESSEN_NET_ROOT`), and `x.stall` a byte count where the answer stops, as a server gone silent, until it is cancelled: a walk that ends there shows the app's own frame mid-transfer (a background download's events, or a blocking call's popup; `b` stops a blocking one). A download's body comes in steps: its head, then a quarter at each; `Transfer-Encoding: chunked` in `x.headers` gives no size. The characters a Windows file name cannot hold (`\ : * ? " < > \|` and control characters) are `%XX` in the file's name, so fixtures check out anywhere: `https://example.test/list?page=2` reads `example.test/list%3Fpage=2`. |
+| `net=<folder>` | The network fixtures, a folder named the same way (dessen's `DESSEN_NET_ROOT`): a request for `https://example.test/api/x`, `dsn_net_request`'s or `dsn_fetch_to_sd`'s (whose request is a head, `GET <url>` and its `Name: value` header lines), reads `<folder>/example.test/api/x`, and optional files beside it answer as a server would: `x.status` its HTTP status (else 200). A download (`dsn_fetch_to_sd`) also reads `x.require`, the request headers it needs (`Name: value` lines, by name and exact value), else it answers 401, and `x.stall`, a server gone silent: the download waits until it is cancelled, so a walk that ends there shows the app's own popup, and `b` stops it as Back does on a device (`DSN_ERR_CANCELLED`, no file kept). A download saves a 2xx only; a 401 or 403 is `DSN_ERR_DENIED`. The characters a Windows file name cannot hold (`\ : * ? " < > \|` and control characters) are `%XX` in the file's name, so fixtures check out anywhere: `https://example.test/list?page=2` reads `example.test/list%3Fpage=2`. |
 | `sizes=480x800,...` | Run at these sizes only. |
 | `pushed` | The screen is pushed, so it needs a back arrow. |
 | `skip=fit,bar` | Checks not run on this walk; say why in a comment. |
@@ -240,7 +240,8 @@ without changing it. A text has `font` (`small`, `body`, `title`) and `bold`
 `bordered`).
 
 Everything else is what the app reports with `dsn_describe`: its kind, label
-and properties. In an xpui app's test build (its `inspect` feature) every xpui
+and properties. It is a desktop call: dsn's runtime has it, and a device's
+firmware leaves it out (the call answers -1 there). In an xpui app's test build (its `inspect` feature) every xpui
 component reports itself. What an app draws itself, it reports with
 `xpui::describe!`, which a shipped build compiles to nothing.
 

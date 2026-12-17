@@ -133,7 +133,18 @@ pub(super) fn tap_on_label(
         return Err(format!("{event}: nothing on screen yet"));
     };
     let (horizontal, vertical) = if label == "back" {
-        find_back(last, size.1 / 4)?
+        // A frame that does not show the way back (one a parked app's popup
+        // alone drew) still has one where the app told the runner: a tap
+        // there is Back, as on a device.
+        find_back(last, size.1 / 4).or_else(|missing| {
+            player
+                .back_button()
+                .map(|[left, top, width, height]| {
+                    let square = width.min(height);
+                    (left + square / 2, top + height / 2)
+                })
+                .ok_or(missing)
+        })?
     } else {
         find_label(last, label)?
     };

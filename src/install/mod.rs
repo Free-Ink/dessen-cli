@@ -88,6 +88,37 @@ pub fn pick_card(named: Option<&Path>) -> Result<PathBuf> {
     }
 }
 
+/// The built apps in `folder`, each as its folder and its name on the card
+/// (the folder's): `folder` itself when it holds an `app.bin`, else each of
+/// its folders that does (a card's `plugins/`, or a folder of apps sent).
+pub fn built_apps(folder: &Path) -> Result<Vec<(PathBuf, String)>> {
+    let app = |folder: &Path| -> Option<(PathBuf, String)> {
+        let name = folder.file_name()?.to_str()?.to_string();
+        folder
+            .join("app.bin")
+            .is_file()
+            .then(|| (folder.to_path_buf(), name))
+    };
+    let folder =
+        std::fs::canonicalize(folder).with_context(|| format!("no folder {}", folder.display()))?;
+    if let Some(one) = app(&folder) {
+        return Ok(vec![one]);
+    }
+    let mut apps: Vec<_> = std::fs::read_dir(&folder)
+        .with_context(|| format!("cannot list {}", folder.display()))?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter_map(|path| app(&path))
+        .collect();
+    apps.sort();
+    if apps.is_empty() {
+        bail!(
+            "{} holds no built app: an app.bin and its manifest.json, or folders of them",
+            folder.display()
+        );
+    }
+    Ok(apps)
+}
+
 /// Copies the app's card folder into `plugins/<binary>/`, over the files
 /// an earlier install left: nothing there is deleted, as the app may keep
 /// its saved settings and caches beside its image.

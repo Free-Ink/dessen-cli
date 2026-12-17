@@ -58,11 +58,15 @@ impl Manifest {
 
 /// Stops a build whose manifest the firmware could not read.
 pub fn require_valid(project: &Project) -> Result<()> {
-    let shown = project.show(&project.manifest);
-    let text = std::fs::read_to_string(&project.manifest)
+    require_valid_at(&project.manifest, &project.show(&project.manifest))
+}
+
+/// As `require_valid`, for the manifest at `path`, named `shown` when said.
+pub fn require_valid_at(path: &Path, shown: &str) -> Result<()> {
+    let text = std::fs::read_to_string(path)
         .with_context(|| format!("no {shown}: the app's menu entry (dsn check)"))?;
     let mut found = Findings::default();
-    rules::check(&shown, &text, &folder_of(&project.manifest), &mut found);
+    rules::check(shown, &text, &folder_of(path), &mut found);
     if found.has_errors() {
         found.print("the manifest:");
         bail!("{shown} has problems the firmware would trip on");

@@ -17,7 +17,7 @@ screen tests. Made with `dsn new`, from the
 | `.github/workflows/test.yml` | CI: the Dessen CLI's `dessen-test` action checks, builds and tests the app. |
 | `.github/workflows/release.yml` | A tag `v<version>`: tested, then released on GitHub with the card folder and the changelog. |
 | `CHANGELOG.md` | What changed in each release, written by `dsn changelog --write`. |
-| `rust-toolchain.toml`, `.cargo/config.toml` | The compiler, and how a dessen image is linked (RV32IMC, 64 KB; an app asks for 61,440 B at most). |
+| `rust-toolchain.toml`, `.cargo/config.toml` | The compiler, and how a dessen image is linked (RV32IM, 64 KB; an app asks for 61,440 B at most). |
 
 ## Working on it
 
