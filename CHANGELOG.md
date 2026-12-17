@@ -4,7 +4,7 @@ What changed in each release of dsn, newest first. `dsn changelog --write`
 adds a release's section from the git history, to edit as you like. A tag's
 GitHub release takes its section as its notes.
 
-## Unreleased
+## v0.2.0
 
 - `dsn install FOLDER…` installs apps already built, with no project and no
   build: an app's folder (`app.bin` and `manifest.json`, as `dsn build`
