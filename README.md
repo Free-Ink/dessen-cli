@@ -1,187 +1,126 @@
 # Dessen CLI
 
-`dsn`, the one tool for writing dessen apps: it makes an app, checks it,
-builds it, reports what it costs, runs its screen tests and runs it on a
-reader's own firmware in eink-qemu. The dessen runtime (the VM, the FreeInk
-binding, and FreeInk's renderer and fonts) is compiled into it, so the screen
-tests need nothing else installed.
+**`dsn`: from an idea to an app on your e-paper reader, with one tool.**
 
-| | |
-|---|---|
-| `src/` | **`dsn`**: one module per command (`src/commands/`), and the parts they share |
-| `src/testing/` | The screen tests `dsn test` runs: scenarios, checks, goldens, the page of screens |
-| `src/runtime/`, `native/`, `build.rs` | The dessen runtime, compiled in from dessen and the FreeInk SDK |
-| `src/emulator/` | `dsn run`: eink-qemu's command-line tool, or its web page with a card dsn writes |
-| `src/flash/` | `dsn flash`: a firmware onto a reader over USB, through espflash; `dsn device`: what a reader is, its backups and restore; per-reader profiles (the Picco guarded) |
-| `src/monitor/`, `src/install/` | `dsn monitor`: the reader's log, crashes named; `dsn install`: the app onto its mounted card |
-| `actions/dessen-test/` | The GitHub Action an app repository's CI uses: `dsn check`, `build`, `test` and `check --budget` |
-| `templates/xpui-app/` | The app `dsn new` makes (its `Cargo.toml.template` becomes its `Cargo.toml`), tested as Tally |
-| `docs/dsn.md` | Every `dsn` command |
-| `docs/scenarios.md` | Walks, goldens, checks, coverage and the standards: the reference |
+[![ci](https://github.com/Free-Ink/dessen-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/Free-Ink/dessen-cli/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/Free-Ink/dessen-cli)](https://github.com/Free-Ink/dessen-cli/releases/latest)
+[![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-## Installing
+[dessen](https://github.com/Free-Ink/dessen) runs small apps inside an e-paper reader's
+firmware, with no reflashing. `dsn` is how you make them: it creates an app, checks it,
+tests its screens, tells you what it costs, runs it in an emulator, and installs it on
+your reader. The dessen runtime is compiled in, so the screens you test are drawn by the
+reader's own renderer and fonts, with nothing else to install.
+
+## Install
+
+On macOS or Linux:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/install.sh | sh
 ```
 
-[`install.sh`](install.sh) downloads the latest release's dsn for macOS or
-Linux. It checks the download against the release's `SHA256SUMS` and puts dsn
-in a folder already on `PATH` that you can write: `~/.local/bin`, `~/bin`,
-`~/.cargo/bin` or `/usr/local/bin`, or where a dsn already is. It needs no
-Rust, cargo or Homebrew. `DSN_INSTALL_DIR` names another folder, and
-`DSN_VERSION=0.2.0` another release.
+Or, with [cargo-binstall](https://github.com/cargo-bins/cargo-binstall):
 
 ```sh
-dsn check-update    # is there a newer dsn?
-dsn self-update     # put it in this one's place (checked the same way)
+cargo binstall --git https://github.com/Free-Ink/dessen-cli dessen-cli
 ```
 
-Once dsn is on crates.io (not yet: its fatfs dependency is a git revision,
-until fatfs 0.4.0 is released), `cargo binstall dessen-cli` (the same
-binaries) and `cargo install dessen-cli` (compiled here: a C++ compiler and
-about two minutes) will work too.
+Both download the release binary and check it, and neither needs Rust. `dsn self-update`
+keeps it current. More: [docs/installing.md](docs/installing.md).
 
-That is all: the dessen runtime and OpenSSL are inside `dsn`, and the Rust an
-app builds with (its version and the `riscv32im-unknown-none-elf` target) is
-installed by rustup from the app's own `rust-toolchain.toml` the first time
-it builds. Nothing to clone.
-
-`dsn check-update` and `dsn self-update` ask GitHub's API, which answers 60
-requests an hour from one address without a token. Where an address is
-shared (an office, a CI runner) and the hour's requests are used up, dsn says
-so; a token raises the limit:
-
-```sh
-GH_TOKEN=$(gh auth token) dsn self-update   # or GITHUB_TOKEN
-```
-
-## dsn
+## From zero to your reader
 
 ```sh
 mkdir word-game && cd word-game
-dsn new                  # an xpui app named after the folder, with screen tests and CI
-dsn check                # Cargo.toml, compiler, link settings, manifest, tests, memory budget
-dsn test                 # the screen tests; build/screens.html shows them
-dsn build                # build/plugin/word-game/: copy it into /plugins/ on the card
-dsn report --peaks       # bytes on the card, memory, boards, largest code, heap and stack use
-dsn report --by crate    # where the code comes from: by crate, file or type
-dsn test --peaks         # the heap and stack each step of each walk uses
-dsn report --update-budget   # write the memory budget dsn check holds the app to
-dsn run                  # on a reader's firmware, in eink-qemu (or its web page)
-dsn flash --board x4pro  # the board's firmware onto a reader plugged in over USB
-dsn device               # what the readers on USB are (backup, restore, monitor)
-dsn install              # build, then the app onto the reader's card (its USB Drive, or the card itself)
-dsn install FOLDER       # an app already built (app.bin and manifest.json), or a folder of them
-dsn monitor --reset      # the reader's log, a crash's addresses named
+dsn new        # an app named after the folder, with screen tests and CI
+dsn test       # every screen, at every size; build/screens.html shows them
+dsn run        # in eink-qemu, on a CrossPoint build with dessen
+dsn install    # build, then copy it onto the reader's card
 ```
 
-`dsn doctor` says what it found: the compiler, the dessen runtime built in,
-[eink-qemu](https://github.com/serialx/eink-qemu) and a CrossPoint build with
-dessen apps for `dsn run`. Without eink-qemu installed, `dsn run` opens
-[its web page](https://serialx.github.io/eink-qemu/), served from this
-machine with the firmware and a card (dsn keeps a copy of the page).
-[`docs/dsn.md`](docs/dsn.md) has every command.
+`dsn new` gives you a working app written with
+[XPUI](https://github.com/XPUI-Framework/xpui-framework), screen tests that pass, and a
+GitHub workflow that runs them, ready to change.
 
-## Building it: the dessen runtime
+## What dsn does
 
-`build.rs` compiles dessen's interpreter, its FreeInk binding and desktop
-runner (`host/Session.cpp` and what it needs), and the FreeInk SDK's renderer,
-through a small C interface (`native/dessen_runtime.h`). It finds them in:
+| | |
+|---|---|
+| **Start** | `dsn new` makes an app; `dsn doctor` checks your setup |
+| **Check** | `dsn check`: the package, the compiler, link settings, the manifest, the tests and the memory budget |
+| **Test** | `dsn test` walks every screen at 480×800, 800×480 and 1448×1072, and compares the pictures and the elements with goldens |
+| **Measure** | `dsn report`: bytes on the card, memory, the boards it fits, and where the code comes from, by crate, file or type. `dsn test --peaks`: heap and stack at every step |
+| **Run** | `dsn run`: on a reader's firmware in [eink-qemu](https://github.com/serialx/eink-qemu), or its web page with no install |
+| **Ship** | `dsn build` for the card folder; `dsn install` onto a mounted card, also for apps others built |
+| **Reader** | `dsn flash` puts a firmware on a reader over USB. `dsn device` says what's plugged in, with backup and restore. `dsn monitor` shows its log, with crashes named |
+| **Release** | `dsn changelog` writes a release's notes from git, and thanks the people who wrote it |
 
-1. `DESSEN_DIR` and `FREEINK_SDK_DIR`, when set;
-2. else `vendor/dessen` and `vendor/freeink-sdk` in this checkout: what the
-   published crate carries (only the files compiled, `include` in
-   Cargo.toml), and what CI checks out;
-3. else a `dessen` checkout beside this one (or beside a folder above it),
-   and `freeink-sdk` beside dessen, as dessen's own Makefile expects.
+Every command: [docs/dsn.md](docs/dsn.md).
 
-It needs a C++17 compiler. zlib and OpenSSL are compiled in (OpenSSL with the
-default `vendored-openssl` feature; `--no-default-features` links the
-system's libcrypto instead). `dsn --version` names the dessen it carries:
-`dsn 0.2.0 (dessen 0.2.0)`, the version new goldens record.
+## Screen tests you can read
 
-## Releasing
-
-1. Give Cargo.toml the new version.
-2. Run `dsn changelog --title v0.2.0 --write`. Edit the section as you
-   like, then commit `CHANGELOG.md`.
-3. Push the tag `v0.2.0`.
-
-The tag runs `.github/workflows/release.yml`. It builds dsn for macOS (Apple
-silicon and Intel) and Linux (x86_64 and arm64), then makes a GitHub release
-with:
-
-- the binaries, as `dsn-<target>.tar.gz`;
-- their `SHA256SUMS`;
-- `install.sh`;
-- its notes: `CHANGELOG.md`'s section for the tag, as written, else the
-  changes since the last tag (`dsn changelog --release-notes`).
-
-That release is what `install.sh` and `dsn self-update` download (and `cargo
-binstall`, once dsn is on crates.io). `cargo publish`, from a checkout with `vendor/` in place, puts the
-crate on crates.io.
-
-## How it fits with dessen
+A walk is the keys and taps that reach a screen. A check says in words what the screen
+must show. From the app `dsn new` makes:
 
 ```
-dessen (C, C++)                          Dessen CLI (Rust)
-  VM + binding + FreeInk renderer  --->    dsn: compiles them in, runs apps
-  build/dessen: the plain runner           in process; scenarios, checks,
-                                           goldens, coverage, standards
+walk add expect="1 tap" : @"Add One"
+check bar "Tally" is detail="1 tap"
+check text "1" above button "Add One"
+check button "Reset" left of button "Add One"
+
+walk add-by-keys expect="1 tap" : n c
+check button "Add One" is focused=yes
 ```
 
-Pixels have to come from FreeInk's own renderer and fonts, which are C++, so
-the drawing stays in dessen's sources; dsn compiles them in and asks a session
-for its draw calls, `dsn_describe` reports and frames
-(`src/runtime/session/mod.rs`). Everything that judges what was drawn lives here.
+dsn also holds every screen to the e-paper screen standards: tap sizes, the bar, the
+actions. Coverage tells you when a screen shows something no check names. The format:
+[docs/scenarios.md](docs/scenarios.md).
 
-dessen-apps, the xpui apps, builds `dsn` from a checkout of this repository
-beside it and runs every walk with `dsn test`: `make screens` there.
+## CI in one step
 
-## Tests
+An app's repository tests itself on every push:
 
-```sh
-cargo fmt --check
-cargo clippy --all-targets -- -D warnings   # pedantic, and no one-letter names
-cargo test                                  # the unit tests
-scripts/end-to-end.sh ~/Developer/Freeink/dessen            # dsn test: coverage, golden versions
-scripts/dsn-end-to-end.sh ~/Developer/Freeink/dessen ~/xpui # every command on the template and a new app
+```yaml
+- uses: Free-Ink/dessen-cli/actions/dessen-test@main
 ```
 
-`rustfmt.toml`, `clippy.toml` and `[lints]` in `Cargo.toml` set the rules:
-clippy's pedantic lints, `unsafe` only in `src/runtime/ffi.rs`, and no name of
-one character. `cargo test -- --ignored` with `DSN_ELF_DIR` and
-`DSN_IMAGE_DIR` set also checks that dsn cuts images as `llvm-objcopy` does
-(dessen-apps' `build/xpui/riscv32im-unknown-none-elf/release` and `build`).
+The action runs `dsn check`, `dsn build`, `dsn test` and the memory budget. `dsn new`
+writes the workflow for you, and a release workflow that publishes the card folder when
+you push a tag.
 
-`end-to-end.sh` needs `build/drawtest.bin` in the dessen checkout (`make`
-there). dessen-apps' `make test` runs every xpui app's walks through
-`dsn test`, 237 of them.
+## Readers
 
-The screen tests are a port of the C++ engine dessen had (`dessen test`,
-`host/screentest/`). Before it was dropped, a side-by-side run compared the
-two on dessen's 237 walks over 8 apps, unbroken and broken on purpose, with
-and without `--update`, in every mode: both printed the same, exited the same
-and left the same files. Moving from `dessen play` in another process to the
-runtime compiled in kept every answer and every picture byte for byte.
+| Board | Reader | `dsn run` | `dsn flash` |
+|---|---|:---:|:---:|
+| `x3`, `x4` | Xteink X3, X4 (ESP32-C3, keys) | ✓ | ✓ |
+| `x4pro` | Xteink X4 Pro (ESP32-S3, PSRAM, touch and keys) | ✓ | ✓ |
+| `picco` | BOOX Picco (ESP32-S3, PSRAM, touch) | ✓ | ✓, guarded |
+| `eego_a4` | EEGOREAD A4 (ESP32-S3, PSRAM) | | ✓ |
+| `sticky` | Seeed reTerminal Sticky (ESP32-S3, PSRAM) | | ✓ |
 
-## Next
+On the Picco, `dsn flash` checks the reader's fingerprint, backs up the app slot and
+rehearses the write before it writes, and never touches the boot area.
 
-- The template, and so `dsn new`'s apps and the action's first run, needs
-  xpui's `inspect` feature on xpui's and xpui-backends' `main`. Until it is
-  merged, they build only against local checkouts: a `[patch]` in the app's
-  `.cargo/local.toml`, as dessen-apps' `.cargo/local.toml.example` shows.
-- dessen and the FreeInk SDK as git submodules in `vendor/`, so a checkout
-  (and `cargo install --git`) builds with nothing beside it.
-- A front end for app developers, such as a VS Code extension, runs on top of
-  dsn: `dsn check`, `dsn test` and `dsn report --json`.
+## Documentation
 
-## Contributing
+| | |
+|---|---|
+| [docs/dsn.md](docs/dsn.md) | Every command and its options |
+| [docs/scenarios.md](docs/scenarios.md) | Walks, checks, goldens, coverage and the standards |
+| [docs/installing.md](docs/installing.md) | Installing and updating dsn |
+| [docs/architecture.md](docs/architecture.md) | How dsn is built: its code, and the dessen runtime it compiles in |
+| [docs/releasing.md](docs/releasing.md) | Releasing a new dsn |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | From a fresh machine to a pull request |
 
-[CONTRIBUTING.md](CONTRIBUTING.md): the checkouts, the build, your editor
-(VS Code or Zed, with go to definition into dessen's C++), and the checks
-before a pull request.
+## The family
+
+| Project | What it is |
+|---|---|
+| [dessen](https://github.com/Free-Ink/dessen) | The runtime: the interpreter, the device binding and the C, Rust and Zig SDKs |
+| **Dessen CLI** (this repository) | `dsn`, the tool |
+| [XPUI](https://github.com/XPUI-Framework/xpui-framework) | A declarative UI framework for e-paper apps |
+| [dessen-apps](https://github.com/Free-Ink/dessen-apps) | Apps built with XPUI, tested with dsn |
 
 ## License
 

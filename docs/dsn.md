@@ -9,7 +9,7 @@ dessen runtime the tests run apps on is compiled into it.
 curl -fsSL https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/install.sh | sh
 ```
 
-(the README says more). The dessen runtime is inside it; `dsn --version` names the dessen
+([installing.md](installing.md) says more). The dessen runtime is inside it; `dsn --version` names the dessen
 it carries.
 
 | Command | What it does |

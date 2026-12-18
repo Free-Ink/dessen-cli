@@ -1,7 +1,8 @@
 # Contributing to the Dessen CLI
 
 Thank you for helping. This page gets you from a fresh machine to a change
-ready for review. [README.md](README.md) says what dsn is, and
+ready for review. [README.md](README.md) says what dsn is,
+[docs/architecture.md](docs/architecture.md) how it is built, and
 [AGENTS.md](AGENTS.md) has the map of the code and the rules every change
 follows. Read both before your first change.
 
@@ -101,6 +102,19 @@ FIRMWARE=… sh scripts/dsn-end-to-end.sh ../dessen ../xpui-checkouts
 dessen-apps' `make test` (237 walks) is the reference for anything the screen
 tests print or write. A change there is deliberate, and documented in
 `docs/scenarios.md`.
+
+`rustfmt.toml`, `clippy.toml` and `[lints]` in `Cargo.toml` set the rules:
+clippy's pedantic lints, `unsafe` only in `src/runtime/ffi.rs`, and no name of
+one character. `cargo test -- --ignored`, with `DSN_ELF_DIR` and
+`DSN_IMAGE_DIR` set, also checks that dsn cuts images as `llvm-objcopy` does
+(dessen-apps' `build/xpui/riscv32im-unknown-none-elf/release` and `build`).
+
+The screen tests are a port of the C++ engine dessen had (`dessen test`,
+`host/screentest/`). Before it was dropped, a side-by-side run compared the
+two on dessen's 237 walks over 8 apps, unbroken and broken on purpose, with
+and without `--update`, in every mode: both printed the same, exited the same
+and left the same files. Moving from `dessen play` in another process to the
+runtime compiled in kept every answer and every picture byte for byte.
 
 ## Writing something new
 

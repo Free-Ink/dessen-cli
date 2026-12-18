@@ -1,7 +1,7 @@
 # Dessen CLI: agent guide
 
 `dsn`, the tool for writing dessen apps, with the dessen runtime compiled in.
-Read [README.md](README.md) first.
+Read [README.md](README.md) and [docs/architecture.md](docs/architecture.md) first.
 
 ## Map
 
