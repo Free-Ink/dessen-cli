@@ -12,6 +12,8 @@ GitHub release takes its section as its notes.
   dessen.ld".
 - `dsn test`'s test build may ask for 1 MB, as the desktop gives (it was
   128 KB), so an app that requires PSRAM builds with the `inspect` feature.
+- A walk with `covers` gives every book a stand-in cover, so its screens and
+  the peaks show what an app's covers take.
 
 - `dsn run` runs apps already built, with no project and no build: an app
   made with Zig, C or Rust without xpui, or by dessen-apps' `make sd`. Run

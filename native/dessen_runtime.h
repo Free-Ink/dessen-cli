@@ -35,6 +35,8 @@ typedef struct dessen_options {
   // metrics, as the screen tests draw); 0: the plain runner's 8x16 text metrics, no
   // pictures (as `dessen app.bin` without DESSEN_SNAPSHOT).
   uint8_t pictures;
+  // 1: dsn_book_cover answers with a stand-in cover for every book; 0: no covers.
+  uint8_t covers;
 } dessen_options;
 
 enum { DESSEN_WAITING = 0, DESSEN_ENDED = 1, DESSEN_FAILED = 2 };

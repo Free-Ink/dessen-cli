@@ -68,6 +68,50 @@ pub(crate) mod encode {
     pub const BACK_TWO: u32 = 0xfe00_0ce3;
 }
 
+/// An image that asks for the cover of the book `/`, 8 px high, and ends
+/// with what `dsn_book_cover` answered: its length, or 0 for no cover.
+fn cover_image() -> Vec<u8> {
+    use encode::{CALL, add_immediate, store_word};
+    let (path, path_length, height, pixels, room, call_number, slash) = (10, 11, 12, 13, 14, 17, 5);
+    let code = [
+        add_immediate(slash, 0, i32::from(b'/')),
+        add_immediate(path, 0, 512),
+        store_word(slash, path, 0),
+        add_immediate(path_length, 0, 1),
+        add_immediate(height, 0, 8),
+        add_immediate(pixels, 0, 1024),
+        add_immediate(room, 0, 256),
+        add_immediate(call_number, 0, 105), // book_cover
+        CALL,
+        add_immediate(call_number, 0, 0), // exit, with the answer
+        CALL,
+    ];
+    let header = [0x314e_5344_u32, 4096, 16, 1];
+    header
+        .iter()
+        .chain(code.iter())
+        .flat_map(|word| word.to_le_bytes())
+        .collect()
+}
+
+#[test]
+fn covers_give_every_book_a_cover() {
+    use crate::runtime::answer::State;
+    use crate::runtime::options::Options;
+    use crate::runtime::session::Session;
+    let _turn = one_at_a_time();
+    let path = std::env::temp_dir().join(format!("dsn-covers-{}.bin", std::process::id()));
+    std::fs::write(&path, cover_image()).unwrap();
+    let mut options = Options::new(&path);
+    options.pictures = false;
+    let ended = |options: &Options| Session::open(options).expect("a session").1.state;
+    assert_eq!(ended(&options), State::Ended(0), "no cover");
+    options.covers = true;
+    // 6 by 8 pixels (3:4), a byte a row, after its 4-byte size.
+    assert_eq!(ended(&options), State::Ended(4 + 8));
+    std::fs::remove_file(path).unwrap();
+}
+
 /// An image of 4,096 bytes that lays out a heap's free list the way
 /// dessen's `Heap` does (arena 1,024 to 1,536, its head at 1,536): a free
 /// block of 64 bytes at 1,088 whose next is `next_of_first`, and one of 256

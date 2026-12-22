@@ -65,6 +65,7 @@ fn read_walk(spec: &mut Spec, rest: &str) -> Result<(), String> {
         .unwrap_or_else(|| spec.board.clone());
     walk.fs = options.remove("fs").unwrap_or_default();
     walk.net = options.remove("net").unwrap_or_default();
+    walk.covers = options.remove("covers").is_some();
     walk.pushed = options.remove("pushed").is_some();
     walk.sizes = match options.remove("sizes") {
         Some(sizes) => sizes.split(',').map(String::from).collect(),

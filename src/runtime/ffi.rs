@@ -25,6 +25,7 @@ pub struct RawOptions {
     pub has_buttons: u8,
     pub has_psram: u8,
     pub pictures: u8,
+    pub covers: u8,
 }
 
 /// The opaque `dessen_session`.

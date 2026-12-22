@@ -16,6 +16,13 @@ fn a_scenario_file_reads() {
 }
 
 #[test]
+fn a_walk_asks_for_covers() {
+    let spec = read("app = x\nwalk shelf covers fs=fixtures/shelf : n\nwalk plain :\n").unwrap();
+    let covers: Vec<bool> = spec.walks.iter().map(|walk| walk.covers).collect();
+    assert_eq!(covers, [true, false]);
+}
+
+#[test]
 fn a_walk_names_its_folders() {
     let spec = read(
         "app = x\nwalk shelf fs=fixtures/full-shelf :\nwalk both fs=log,empty-shelf net=server : n\nwalk none :\n",

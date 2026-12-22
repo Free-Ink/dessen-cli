@@ -103,6 +103,7 @@ impl Session {
             has_buttons: options.board.buttons.into(),
             has_psram: options.board.psram.into(),
             pictures: options.pictures.into(),
+            covers: options.covers.into(),
         };
         let live = Live::claim()?;
         let handle = ffi::Handle::open(&strings, &mut raw).ok_or(Error::Open)?;

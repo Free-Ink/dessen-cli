@@ -8,7 +8,7 @@
 //! sizes = 480x800 800x480 1448x1072   default sizes
 //! standards = bar taps actions        the standards checked
 //! coverage = full                     every reported thing must be named by a check
-//! walk help [board=touch] [fs=fixtures/log] [net=fixtures/server] [pushed] [skip=fit] [expect="How to"] : @? @back
+//! walk help [board=touch] [fs=fixtures/log] [net=fixtures/server] [covers] [pushed] [skip=fit] [expect="How to"] : @? @back
 //! check "How to Play" below "Rules"
 //! ```
 
@@ -31,6 +31,8 @@ pub struct Walk {
     pub fs: String,
     /// The network fixtures: a folder beside the scenario file; empty for none.
     pub net: String,
+    /// Every book has a stand-in cover.
+    pub covers: bool,
     pub expect: String,
     pub pushed: bool,
     pub sizes: Vec<String>,

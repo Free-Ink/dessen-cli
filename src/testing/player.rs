@@ -21,6 +21,8 @@ pub struct PlayConfig {
     pub manifest: Option<String>,
     pub fs_root: Option<PathBuf>,
     pub net_root: Option<PathBuf>,
+    /// Stand-in book covers (the walk's `covers`).
+    pub covers: bool,
     /// Paint the heap and stack before the run, to measure peaks
     /// ([`Player::step_use`]).
     pub paint: Option<Paint>,
@@ -82,6 +84,7 @@ impl Player {
         options.now = NOW;
         options.fs_root.clone_from(&config.fs_root);
         options.net_root.clone_from(&config.net_root);
+        options.covers = config.covers;
         options.paint = config.paint;
         let (session, answer) = Session::open(&options).map_err(|error| error.to_string())?;
         let mut player = Player {

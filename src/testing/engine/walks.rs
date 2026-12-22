@@ -184,6 +184,7 @@ pub(super) fn walk_runs(
         width: size.0,
         height: size.1,
         board: walk.board.clone(),
+        covers: walk.covers,
         manifest: (!spec.manifest.is_empty()).then(|| join(&options.root, &spec.manifest)),
         ..PlayConfig::default()
     };

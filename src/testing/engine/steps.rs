@@ -60,6 +60,7 @@ pub fn walk_steps(
         width: size.0,
         height: size.1,
         board: walk.board.clone(),
+        covers: walk.covers,
         manifest: (!spec.manifest.is_empty()).then(|| join(root, &spec.manifest)),
         ..PlayConfig::default()
     };

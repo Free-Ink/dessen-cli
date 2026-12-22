@@ -35,6 +35,8 @@ pub struct Options {
     /// measured as the plain runner (`dessen app.bin`) measures it, 8 by 16
     /// pixels a character, and there are no pictures.
     pub pictures: bool,
+    /// Give every book a stand-in cover (`dsn_book_cover`); off, a book has none.
+    pub covers: bool,
     /// Paint memory before the run, to measure the app's peaks
     /// ([`Session::peaks`]).
     pub paint: Option<Paint>,
@@ -43,7 +45,8 @@ pub struct Options {
 impl Options {
     /// The screen tests' world: 800×480, touch, buttons and PSRAM (as an X4
     /// Pro, so an app that requires `psram` runs), seed 7, the clock
-    /// stopped at 1764000000 (2025-11-24 16:00 UTC), pictures, no storage.
+    /// stopped at 1764000000 (2025-11-24 16:00 UTC), pictures, no storage, no
+    /// covers.
     pub fn new(image: impl Into<PathBuf>) -> Options {
         Options {
             image: image.into(),
@@ -60,6 +63,7 @@ impl Options {
             fs_root: None,
             net_root: None,
             pictures: true,
+            covers: false,
             paint: None,
         }
     }
