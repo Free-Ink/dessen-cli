@@ -4,6 +4,21 @@ What changed in each release of dsn, newest first. `dsn changelog --write`
 adds a release's section from the git history, to edit as you like. A tag's
 GitHub release takes its section as its notes.
 
+## v0.2.1
+
+- `dsn run` runs apps already built, with no project and no build: an app
+  made with Zig, C or Rust without xpui, or by dessen-apps' `make sd`. Run
+  it in the app's folder (its `app.bin` and `manifest.json`, and any files
+  beside them), or name that folder, its `app.bin` or a folder of such
+  folders (`make sd`'s `build/sd/plugins/`) with `--app`. Each manifest is
+  checked before the run, and every app goes on the card at
+  `/plugins/<folder>/`. One app alone opens at boot; with several, open
+  them from **Plugins**. A folder with a `Cargo.toml` in it is still the
+  project, built first as before.
+- A run of apps already built keeps its files (`--headless`'s shots, the
+  web page's `card.img`) in `emulator/` in dsn's cache folder (`dsn/` in
+  the system's, or `$DSN_CACHE`), so nothing is written beside the apps.
+
 ## v0.2.0
 
 - `dsn install FOLDER…` installs apps already built, with no project and no
