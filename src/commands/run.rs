@@ -1,5 +1,7 @@
 //! `dsn run`: the app on a reader's own firmware, in eink-qemu: its
-//! command-line tool when it is installed, else its web page.
+//! command-line tool when it is installed, else its web page. The app is
+//! the Cargo package's, built first, or apps already built (by `make sd`, a
+//! Zig or C build): their folders or an `app.bin`, run as they are.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -10,7 +12,9 @@ use clap::{Args, ValueEnum};
 use crate::commands::cargo_arguments::CargoArguments;
 use crate::commands::exit_code;
 use crate::compile::{CargoOptions, card_folder};
+use crate::emulator::apps::{Apps, built_at};
 use crate::emulator::{Board, Launch, desktop, web};
+use crate::project::manifest::require_valid_at;
 use crate::project::{Project, manifest};
 use crate::settings::Settings;
 use crate::settings::files::Layers;
@@ -61,9 +65,22 @@ pub struct Arguments {
     steps: Vec<String>,
 }
 
+/// What `dsn run` runs: the app of the Cargo package around the folder, to
+/// build, or apps already built.
+enum Source {
+    Project(Project),
+    Built(Vec<(PathBuf, String)>),
+}
+
 pub fn run(folder: &Path, arguments: Arguments) -> Result<ExitCode> {
-    let project = Project::find(folder)?;
-    let mut layers = Layers::load(&project.root)?;
+    let source = match built_at(folder)? {
+        Some(plugins) => Source::Built(checked(plugins)?),
+        None => Source::Project(Project::find(folder)?),
+    };
+    let mut layers = match &source {
+        Source::Project(project) => Layers::load(&project.root)?,
+        Source::Built(_) => Layers::load(folder)?,
+    };
     let settings = layers.merged();
     let board = pick_board(arguments.board, &settings)?;
     if !board.emulated() {
@@ -84,24 +101,54 @@ pub fn run(folder: &Path, arguments: Arguments) -> Result<ExitCode> {
         Some(firmware) => firmware,
         None => firmware_of(board, &settings)?,
     };
-    manifest::require_valid(&project)?;
-    let release = compile::release(&project, CargoOptions::from(&arguments.cargo))?;
-    let plugin = card_folder::stage(&project, &release)?;
+    let apps = match source {
+        Source::Project(project) => {
+            manifest::require_valid(&project)?;
+            let release = compile::release(&project, CargoOptions::from(&arguments.cargo))?;
+            let plugin = card_folder::stage(&project, &release)?;
+            Apps::of_project(&project, plugin)
+        }
+        Source::Built(plugins) => Apps::built(plugins)?,
+    };
+    let home = if arguments.no_open {
+        None
+    } else {
+        apps.only().map(str::to_string)
+    };
+    if home.is_none() && !arguments.no_open {
+        println!(
+            "note: {} apps go on the card, and one opens at boot only when it is alone: \
+             open them from Plugins",
+            apps.plugins.len()
+        );
+    }
     let launch = Launch {
         firmware,
         board,
         card: arguments.card.or(settings.run.card),
-        open_app: !arguments.no_open,
+        home,
         window: !arguments.headless,
         turbo: arguments.turbo,
         wifi,
         steps: arguments.steps,
     };
     let code = match emulator {
-        Some(program) => desktop::run(&project, &plugin, &launch, &program)?,
-        None => web::run(&project, &plugin, &launch)?,
+        Some(program) => desktop::run(&apps, &launch, &program)?,
+        None => web::run(&apps, &launch)?,
     };
     Ok(exit_code(code))
+}
+
+/// The apps already built, each manifest checked as the firmware reads it
+/// before any runs: one it would trip on stops the run.
+fn checked(plugins: Vec<(PathBuf, String)>) -> Result<Vec<(PathBuf, String)>> {
+    for (plugin, name) in &plugins {
+        let manifest = plugin.join("manifest.json");
+        require_valid_at(&manifest, &manifest.display().to_string())?;
+        let bytes = std::fs::metadata(plugin.join("app.bin")).map_or(0, |found| found.len());
+        println!("app       {name} ({bytes} bytes, as built)");
+    }
+    Ok(plugins)
 }
 
 /// The eink-qemu tool to run, or `None` for its web page: with --web, or

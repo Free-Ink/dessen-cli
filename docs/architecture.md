@@ -11,7 +11,7 @@ a checkout building, and [AGENTS.md](../AGENTS.md) has the rules every change fo
 | `src/` | **`dsn`**: one module per command (`src/commands/`), and the parts they share |
 | `src/testing/` | The screen tests `dsn test` runs: scenarios, checks, goldens, the page of screens |
 | `src/runtime/`, `native/`, `build.rs` | The dessen runtime, compiled in from dessen and the FreeInk SDK |
-| `src/emulator/` | `dsn run`: eink-qemu's command-line tool, or its web page with a card dsn writes |
+| `src/emulator/` | `dsn run`: eink-qemu's command-line tool, or its web page with a card dsn writes; `apps/`: the app built, or apps already built |
 | `src/flash/` | `dsn flash`: a firmware onto a reader over USB, through espflash; `dsn device`: what a reader is, its backups and restore; per-reader profiles (the Picco guarded) |
 | `src/monitor/`, `src/install/` | `dsn monitor`: the reader's log, crashes named; `dsn install`: the app onto its mounted card |
 | `actions/dessen-test/` | The GitHub Action an app repository's CI uses: `dsn check`, `build`, `test` and `check --budget` |

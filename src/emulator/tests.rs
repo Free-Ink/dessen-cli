@@ -10,7 +10,7 @@ fn launch(window: bool, steps: &[&str]) -> Launch {
         firmware: PathBuf::from("firmware.bin"),
         board: Board::X3,
         card: None,
-        open_app: true,
+        home: Some("word-game".to_string()),
         window,
         turbo: false,
         wifi: false,

@@ -38,7 +38,7 @@ src/testing/             the screen tests
   engine/                walks, live checks, comparison, reports; steps.rs: one step at a time
   peaks/                 dsn test --peaks: per step and per screen, named by the bar
   request.rs             what `dsn test` asks for; page/: build/screens.html
-src/emulator/            dsn run
+src/emulator/            dsn run; apps/: what goes on the card, built here or already built
   desktop.rs             eink-qemu's command-line tool
   web/                   its web page: staging.rs (the card), mirror/ (the page, kept),
                          server/ (one origin: the page, firmware and card; the link)

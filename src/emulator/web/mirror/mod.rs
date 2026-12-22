@@ -14,12 +14,12 @@
 pub mod stored;
 
 use std::collections::HashSet;
-use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
 use crate::emulator::web::mirror::stored::Stored;
+use crate::settings::files::cache_folder;
 
 /// The hosted page, without its trailing slash.
 pub const UPSTREAM: &str = "https://serialx.github.io/eink-qemu";
@@ -109,30 +109,10 @@ impl Mirror {
     }
 }
 
-/// Where dsn keeps the page: `$DSN_CACHE`, else the system's cache folder
-/// (`$XDG_CACHE_HOME`, `~/Library/Caches` on macOS, `~/.cache`), in
-/// `dsn/eink-qemu`.
-pub fn cache_dir() -> io::Result<PathBuf> {
-    if let Some(dir) = std::env::var_os("DSN_CACHE") {
-        return Ok(PathBuf::from(dir).join("eink-qemu"));
-    }
-    let base = if let Some(dir) = std::env::var_os("XDG_CACHE_HOME") {
-        PathBuf::from(dir)
-    } else {
-        let home = std::env::var_os("HOME").ok_or_else(|| {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                "no home folder to keep eink-qemu's page in (set DSN_CACHE)",
-            )
-        })?;
-        let home = PathBuf::from(home);
-        if cfg!(target_os = "macos") {
-            home.join("Library/Caches")
-        } else {
-            home.join(".cache")
-        }
-    };
-    Ok(base.join("dsn").join("eink-qemu"))
+/// Where dsn keeps the page: `eink-qemu/` in its cache folder
+/// ([`cache_folder`]).
+pub fn cache_dir() -> anyhow::Result<PathBuf> {
+    Ok(cache_folder()?.join("eink-qemu"))
 }
 
 #[cfg(test)]

@@ -5,6 +5,7 @@
 //! (`/plugins/<app>/`), and, unless told otherwise, becomes the firmware's
 //! Home screen so it opens at boot.
 
+pub mod apps;
 pub mod card;
 pub mod crosspoint;
 pub mod desktop;
@@ -74,8 +75,9 @@ pub struct Launch {
     pub board: Board,
     /// The card to start from; the run uses a copy. None: a blank card.
     pub card: Option<PathBuf>,
-    /// Make the app the firmware's Home screen, so it opens at boot.
-    pub open_app: bool,
+    /// The app made the firmware's Home screen, so it opens at boot: its
+    /// name on the card. None: open it from the Plugins menu.
+    pub home: Option<String>,
     /// In eink-qemu's window, to use by hand; otherwise headless.
     pub window: bool,
     pub turbo: bool,

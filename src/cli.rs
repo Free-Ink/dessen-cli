@@ -23,7 +23,8 @@ use crate::commands::{
     propagate_version = true
 )]
 pub struct Cli {
-    /// The app's folder, instead of the current one
+    /// The app's folder, instead of the current one; for `dsn run`, also an
+    /// app already built: its folder or its app.bin, or a folder of them
     #[arg(long, global = true, value_name = "FOLDER")]
     pub app: Option<PathBuf>,
 

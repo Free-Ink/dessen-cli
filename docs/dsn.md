@@ -2,7 +2,9 @@
 
 `dsn`, the Dessen CLI, makes, checks, builds, tests and runs dessen apps. It
 works on the app in the current folder (or `--app FOLDER`): a Cargo package
-with an `app.json` and screen tests in `tests/`, as `dsn new` makes it. The
+with an `app.json` and screen tests in `tests/`, as `dsn new` makes it.
+`dsn run` and `dsn install` also take apps already built, however they were
+made. The
 dessen runtime the tests run apps on is compiled into it.
 
 ```sh
@@ -512,6 +514,8 @@ dsn config set firmware.x3 ~/crosspoint-reader/.pio/build/default
 dsn run                                  # a window: use the app by hand
 dsn run --board x4pro --firmware ~/builds/x4pro --save   # run it, and keep it in the app's dsn.toml
 dsn run --board x4pro --headless ready touch:220,160 wait-screen shot:added
+dsn run --app build/sd/plugins/hello_xpui     # an app built without cargo, as make sd leaves it
+dsn run --app build/sd/plugins                # every app in it, on one card
 ```
 
 Each board's firmware is kept in the settings (`firmware.<board>`, the
@@ -557,6 +561,20 @@ app on firmware whose VM was built without compressed instructions
   the app does offline; `run.wifi = false` in the app's `dsn.toml` makes that
   the default, and `--wifi` turns it back on for one run.
 
+**Apps already built.** An app built some other way (Zig, C, Rust without
+xpui, `make sd` in dessen-apps) runs as it is, with nothing built: give
+`--app` its folder (its `app.bin` and `manifest.json`, and any files beside
+them), its `app.bin`, or a folder of such folders (`make sd`'s
+`build/sd/plugins/`), or run `dsn run` in one of those folders. A folder that
+holds a `Cargo.toml` is always the project, built as above. Each manifest is
+checked, as the firmware reads it, before the run; a file other than
+`app.bin` is refused. Each app goes onto the card at `/plugins/<folder>/`;
+the Home screen opens it at boot only when it is alone, so with several,
+open them from **Plugins**. The run's files (`--headless`'s shots, the web
+page's `card.img`) go in `emulator/` in dsn's cache folder (`dsn/` in the
+system's, or `$DSN_CACHE`), never beside the apps. The settings are the
+global ones, or those of an app's project the folder is in.
+
 When the app panics, the firmware logs why and `dsn run` prints it at the
 end (not with `--web`): `app panicked: out of memory: 1024 bytes
 (/plugins/<app>/app.bin)`. `dsn test` shows the same line as the walk's
@@ -568,7 +586,7 @@ first problem.
   firmware's `firmware.bin` and the page itself from 127.0.0.1 (port 8417 when
   it is free), then opens the page with links to both. It serves until Ctrl-C.
   The page is a copy dsn keeps of the hosted one (in `dsn/eink-qemu` in the
-  system's cache folder, or `$DSN_CACHE`): the first run fetches it, about
+  system's cache folder, or `eink-qemu` in `$DSN_CACHE`): the first run fetches it, about
   20 MB, and later runs only ask whether it changed, and work offline. Served
   from this machine, the page needs no browser permission; the hosted page
   would need Chrome's Local network access to read the files, and cannot ask

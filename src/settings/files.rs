@@ -36,6 +36,28 @@ pub fn global_path() -> Result<PathBuf> {
     Ok(base.join("dsn").join("config.toml"))
 }
 
+/// Where dsn keeps what it makes outside an app: `$DSN_CACHE`, else `dsn/`
+/// in the system's cache folder (`$XDG_CACHE_HOME`, `~/Library/Caches` on
+/// macOS, `~/.cache`).
+pub fn cache_folder() -> Result<PathBuf> {
+    if let Some(folder) = std::env::var_os("DSN_CACHE") {
+        return Ok(PathBuf::from(folder));
+    }
+    let base = match std::env::var_os("XDG_CACHE_HOME") {
+        Some(folder) if !folder.is_empty() => PathBuf::from(folder),
+        _ => {
+            let home = std::env::home_dir()
+                .context("no home folder to keep dsn's files in (set DSN_CACHE)")?;
+            if cfg!(target_os = "macos") {
+                home.join("Library/Caches")
+            } else {
+                home.join(".cache")
+            }
+        }
+    };
+    Ok(base.join("dsn"))
+}
+
 /// The app's settings file in `root`: the one there, else where one would
 /// be made. Both names at once is a mistake to fix, not to guess about.
 pub fn project_path(root: &Path) -> Result<PathBuf> {

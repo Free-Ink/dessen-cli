@@ -9,7 +9,6 @@ use crate::emulator::Launch;
 use crate::emulator::card::Card;
 use crate::emulator::card::geometry::DEFAULT_SIZE_MIB;
 use crate::emulator::crosspoint::{WIFI_PATH, emulated_wifi};
-use crate::project::Project;
 
 /// The largest card the page takes: it keeps the whole image in memory.
 const PAGE_CARD_LIMIT: u64 = 2 << 30;
@@ -31,12 +30,11 @@ pub fn firmware_file(firmware: &Path) -> Result<PathBuf> {
     Ok(file)
 }
 
-/// Writes `destination`: the launch's card (a copy) or a blank one, with the
-/// card folder in `/plugins/<app>/` and, unless told not to, the app as the
-/// Home screen.
+/// Writes `destination`: the launch's card (a copy) or a blank one, with each
+/// app's card folder in `/plugins/<name>/` and the launch's Home screen app,
+/// if it has one.
 pub fn write_card(
-    project: &Project,
-    plugin: &Path,
+    plugins: &[(PathBuf, String)],
     launch: &Launch,
     destination: &Path,
 ) -> Result<()> {
@@ -57,13 +55,14 @@ pub fn write_card(
         }
         None => Card::blank(DEFAULT_SIZE_MIB)?,
     };
-    let folder = format!("/plugins/{}", project.binary);
-    for (file, name) in files_in(plugin)? {
-        card.put(&file, &format!("{folder}/{name}"))
-            .with_context(|| format!("cannot put {} on the card", file.display()))?;
+    for (plugin, app) in plugins {
+        for (file, name) in files_in(plugin)? {
+            card.put(&file, &format!("/plugins/{app}/{name}"))
+                .with_context(|| format!("cannot put {} on the card", file.display()))?;
+        }
     }
-    if launch.open_app {
-        card.set_home_app(&format!("{folder}/app.bin"))?;
+    if let Some(home) = &launch.home {
+        card.set_home_app(&format!("/plugins/{home}/app.bin"))?;
     }
     if launch.wifi {
         card.put_bytes(emulated_wifi().into_bytes(), WIFI_PATH)?;

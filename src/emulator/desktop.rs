@@ -7,14 +7,14 @@ use std::process::Command;
 use anyhow::{Context, Result};
 
 use crate::emulator::Launch;
+use crate::emulator::apps::Apps;
 use crate::emulator::crosspoint::{WIFI_PATH, emulated_wifi, stage_settings};
-use crate::project::Project;
 use crate::{clock, tools};
 
-/// Runs the firmware with the app on its card; returns eink-qemu's exit code.
-pub fn run(project: &Project, plugin: &Path, launch: &Launch, program: &Path) -> Result<i32> {
+/// Runs the firmware with the apps on its card; returns eink-qemu's exit code.
+pub fn run(apps: &Apps, launch: &Launch, program: &Path) -> Result<i32> {
     let stamp = clock::stamp();
-    let folder = project.build_dir().join("emulator");
+    let folder = &apps.runs;
     let out = folder.join(format!("{stamp}-{}", launch.board.name()));
     let mut emulator = Command::new(program);
     emulator
@@ -22,20 +22,23 @@ pub fn run(project: &Project, plugin: &Path, launch: &Launch, program: &Path) ->
         .arg(&launch.firmware)
         .args(["--machine", launch.board.name()])
         .arg("--out")
-        .arg(&out)
-        .arg("--put")
-        .arg(format!("{}=/plugins", plugin.display()));
+        .arg(&out);
+    for (plugin, _) in &apps.plugins {
+        emulator
+            .arg("--put")
+            .arg(format!("{}=/plugins", plugin.display()));
+    }
     if let Some(card) = &launch.card {
         emulator.arg("--sd").arg(card);
     }
-    if launch.open_app || launch.wifi {
+    if launch.home.is_some() || launch.wifi {
         let staged = folder.join("card");
         let _ = fs::remove_dir_all(&staged);
         let settings = staged.join(".crosspoint");
         fs::create_dir_all(&settings)
             .with_context(|| format!("cannot make {}", settings.display()))?;
-        if launch.open_app {
-            stage_settings(project, launch, program, &staged)?;
+        if let Some(home) = &launch.home {
+            stage_settings(home, launch, program, &staged)?;
         }
         if launch.wifi {
             let wifi = staged.join(WIFI_PATH.trim_start_matches('/'));
@@ -64,7 +67,7 @@ pub fn run(project: &Project, plugin: &Path, launch: &Launch, program: &Path) ->
         println!("{panic}");
     }
     if !launch.window {
-        println!("run: {} (shots/, log.txt, report.html)", project.show(&out));
+        println!("run: {} (shots/, log.txt, report.html)", apps.show(&out));
     }
     Ok(status.code().unwrap_or(1))
 }

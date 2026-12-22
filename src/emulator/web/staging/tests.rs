@@ -3,7 +3,6 @@ use std::path::PathBuf;
 use crate::emulator::card::Card;
 use crate::emulator::web::staging::{files_in, firmware_file, write_card};
 use crate::emulator::{Board, Launch};
-use crate::project::Project;
 
 fn scratch(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("dsn-web-{name}-{}", std::process::id()));
@@ -27,12 +26,6 @@ fn a_build_folder_gives_its_firmware_bin() {
 #[test]
 fn the_card_holds_the_plugin_folder_and_opens_the_app() {
     let folder = scratch("card");
-    std::fs::write(
-        folder.join("Cargo.toml"),
-        "[package]\nname = \"word-game\"\nversion = \"0.1.0\"\n",
-    )
-    .unwrap();
-    let project = Project::find(&folder).unwrap();
     let plugin = folder.join("plugin");
     std::fs::create_dir_all(plugin.join("art")).unwrap();
     std::fs::write(plugin.join("app.bin"), b"image").unwrap();
@@ -49,14 +42,15 @@ fn the_card_holds_the_plugin_folder_and_opens_the_app() {
         firmware: PathBuf::from("firmware.bin"),
         board: Board::X3,
         card: None,
-        open_app: true,
+        home: Some("word-game".to_string()),
         window: true,
         turbo: false,
         wifi: false,
         steps: Vec::new(),
     };
     let image = folder.join("card.img");
-    write_card(&project, &plugin, &launch, &image).unwrap();
+    let plugins = [(plugin.clone(), "word-game".to_string())];
+    write_card(&plugins, &launch, &image).unwrap();
     let card = Card::from_image(&image).unwrap();
     let read = |path: &str| card.read(path).unwrap().unwrap();
     assert_eq!(read("/plugins/word-game/app.bin"), b"image");
@@ -66,14 +60,48 @@ fn the_card_holds_the_plugin_folder_and_opens_the_app() {
     assert!(card.read("/.crosspoint/wifi.json").unwrap().is_none());
 
     let only_put = Launch {
-        open_app: false,
+        home: None,
         wifi: true,
         ..launch
     };
-    write_card(&project, &plugin, &only_put, &image).unwrap();
+    write_card(&plugins, &only_put, &image).unwrap();
     let card = Card::from_image(&image).unwrap();
     assert!(card.read("/.crosspoint/settings.json").unwrap().is_none());
     let wifi = String::from_utf8(card.read("/.crosspoint/wifi.json").unwrap().unwrap()).unwrap();
     assert!(wifi.contains("\"lastConnectedSsid\":\"PICSimLabWifi\""));
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn every_app_already_built_goes_on_the_card() {
+    let folder = scratch("several");
+    let plugins: Vec<(PathBuf, String)> = ["dice_zig", "hello_xpui"]
+        .iter()
+        .map(|name| {
+            let plugin = folder.join("sd/plugins").join(name);
+            std::fs::create_dir_all(&plugin).unwrap();
+            std::fs::write(plugin.join("app.bin"), name.as_bytes()).unwrap();
+            std::fs::write(plugin.join("manifest.json"), b"{}").unwrap();
+            (plugin, (*name).to_string())
+        })
+        .collect();
+    let launch = Launch {
+        firmware: PathBuf::from("firmware.bin"),
+        board: Board::X4,
+        card: None,
+        home: None,
+        window: true,
+        turbo: false,
+        wifi: false,
+        steps: Vec::new(),
+    };
+    let image = folder.join("card.img");
+    write_card(&plugins, &launch, &image).unwrap();
+    let card = Card::from_image(&image).unwrap();
+    let read = |path: &str| card.read(path).unwrap().unwrap();
+    assert_eq!(read("/plugins/dice_zig/app.bin"), b"dice_zig");
+    assert_eq!(read("/plugins/hello_xpui/app.bin"), b"hello_xpui");
+    assert_eq!(read("/plugins/hello_xpui/manifest.json"), b"{}");
+    assert!(card.read("/.crosspoint/settings.json").unwrap().is_none());
     std::fs::remove_dir_all(&folder).unwrap();
 }

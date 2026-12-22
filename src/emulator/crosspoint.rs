@@ -8,7 +8,6 @@ use anyhow::{Context, Result};
 use serde_json::{Map, Value};
 
 use crate::emulator::Launch;
-use crate::project::Project;
 
 /// Where CrossPoint keeps the networks it has joined.
 pub const WIFI_PATH: &str = "/.crosspoint/wifi.json";
@@ -31,7 +30,7 @@ pub fn emulated_wifi() -> String {
 /// `/.crosspoint/settings.json` with the app as the Home screen and plugins
 /// on: the card's own settings, if it has some, with those two changed.
 pub(super) fn stage_settings(
-    project: &Project,
+    home: &str,
     launch: &Launch,
     program: &Path,
     staged: &Path,
@@ -47,7 +46,7 @@ pub(super) fn stage_settings(
     };
     settings.insert(
         "customHomeApp".to_string(),
-        Value::String(format!("/plugins/{}/app.bin", project.binary)),
+        Value::String(format!("/plugins/{home}/app.bin")),
     );
     settings.insert("pluginsEnabled".to_string(), Value::from(1));
     let text = serde_json::to_string_pretty(&Value::Object(settings))?;

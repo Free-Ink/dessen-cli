@@ -119,6 +119,15 @@ if [ -n "$FIRMWARE" ]; then
     >/dev/null 2>&1 || fail "dsn run runs the app on the firmware"
   grep -q '"screen":"DessenApp"' build/emulator/*/run.jsonl || fail "the app opens at boot"
   [ -f build/emulator/*/shots/added.png ] || fail "the run keeps its shots"
+  # Built without cargo, as make sd leaves it: run as it is, from its app.bin,
+  # with the run's files in dsn's cache and none beside the app.
+  mkdir -p "$root/sd/plugins" && cp -R build/plugin/tally "$root/sd/plugins/"
+  cd "$root"
+  DSN_CACHE="$root/cache" "$dsn" run --app sd/plugins/tally/app.bin --headless --turbo \
+    ready shot:app >/dev/null 2>&1 || fail "dsn run runs an app already built"
+  grep -q '"screen":"DessenApp"' cache/emulator/*/run.jsonl || fail "the built app opens at boot"
+  [ "$(ls -A sd/plugins)" = tally ] && [ "$(ls -A sd/plugins/tally)" = "$(ls -A tally/build/plugin/tally)" ] ||
+    fail "nothing is written beside the built app"
 fi
 rm -rf "$root"
 echo "dsn end to end: PASS"
