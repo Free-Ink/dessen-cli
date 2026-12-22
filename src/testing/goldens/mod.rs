@@ -1,16 +1,41 @@
-//! One app's goldens at the golden size: `<screen>.png` and `<screen>.elements`
+//! One app's goldens at one golden size: `<screen>.png` and `<screen>.elements`
 //! for each screen a walk ends on, `walks.txt` (walk, screen, ending), and
-//! `version`, the dessen that drew them.
+//! `version`, the dessen that drew them. At 480x800 the files have these
+//! names; at any other size they sit beside them with the size before the
+//! extension: `<screen>@552x768.png`, `walks@552x768.txt`, `version@552x768`.
 //!
 //! The save rules keep a run from destroying work: without update nothing is
 //! ever removed and a recorded screen is never replaced; a run that drew
-//! nothing at the golden size writes nothing at all.
+//! nothing at this size writes nothing at all.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 
-const INDEX: &str = "walks.txt";
+use crate::testing::engine::options::GOLDEN_SIZE;
+use crate::testing::spec::lines::parse_size;
+
+const INDEX: &str = "walks";
 const VERSION: &str = "version";
+
+/// What a golden file's name carries before its extension at `size`:
+/// nothing at 480x800, `@<size>` at any other.
+pub fn size_suffix(size: &str) -> String {
+    if size == GOLDEN_SIZE {
+        String::new()
+    } else {
+        format!("@{size}")
+    }
+}
+
+/// The size a golden file's name says it is of: 480x800 unless its stem
+/// ends in `@<size>`.
+fn size_of_file(name: &str) -> &str {
+    let stem = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    match stem.rsplit_once('@') {
+        Some((_, size)) if parse_size(size).is_some() => size,
+        _ => GOLDEN_SIZE,
+    }
+}
 
 /// What a walk drew on its last screen, as a golden keeps it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -28,10 +53,13 @@ pub struct Entry {
     pub ending: String,
 }
 
-/// One app's goldens: a picture and its elements for each screen a walk ends
-/// on, stored once however many walks end there and named after the first.
+/// One app's goldens at one size: a picture and its elements for each screen
+/// a walk ends on, stored once however many walks end there and named after
+/// the first.
 pub struct Goldens {
     dir: PathBuf,
+    /// The size they are of, as a scenario file writes it (`480x800`).
+    size: String,
     /// Who drew them, from `<app>/version` (`dessen 0.1.0`); empty for goldens
     /// older than the stamp.
     pub drawn_by: String,
@@ -51,12 +79,15 @@ pub enum Shared {
 }
 
 impl Goldens {
-    pub fn open(golden_root: &Path, app: &str) -> Self {
+    /// The goldens of `app` at `size` in `golden_root`; none yet when its
+    /// files are not there.
+    pub fn open(golden_root: &Path, app: &str, size: &str) -> Self {
         let dir = golden_root.join(app);
-        let drawn_by = fs::read_to_string(dir.join(VERSION))
+        let suffix = size_suffix(size);
+        let drawn_by = fs::read_to_string(dir.join(format!("{VERSION}{suffix}")))
             .map_or_default(|stamp| stamp.trim_end_matches(['\n', '\r', ' ']).to_string());
         let mut index: Vec<Entry> = Vec::new();
-        for line in fs::read_to_string(dir.join(INDEX))
+        for line in fs::read_to_string(dir.join(format!("{INDEX}{suffix}.txt")))
             .unwrap_or_default()
             .lines()
         {
@@ -80,6 +111,7 @@ impl Goldens {
         }
         Goldens {
             dir,
+            size: size.to_string(),
             drawn_by,
             index,
             fresh: Vec::new(),
@@ -90,6 +122,22 @@ impl Goldens {
         &self.dir
     }
 
+    /// The size they are of.
+    pub fn size(&self) -> &str {
+        &self.size
+    }
+
+    /// The file of `screen`'s picture or elements (`extension`) at this size.
+    pub fn file(&self, screen: &str, extension: &str) -> PathBuf {
+        self.dir
+            .join(format!("{screen}{}.{extension}", size_suffix(&self.size)))
+    }
+
+    /// Whether the file named `name` in the folder is one of this size's.
+    fn holds(&self, name: &str) -> bool {
+        size_of_file(name) == self.size
+    }
+
     pub fn find(&self, walk: &str) -> Option<&Entry> {
         self.index.iter().find(|entry| entry.walk == walk)
     }
@@ -97,8 +145,8 @@ impl Goldens {
     /// What `walk` ended on when its golden was recorded; `None` when none was.
     pub fn screen(&self, walk: &str) -> Option<Drawn> {
         let entry = self.find(walk)?;
-        let png = fs::read(self.dir.join(format!("{}.png", entry.screen))).ok()?;
-        let elements = fs::read(self.dir.join(format!("{}.elements", entry.screen))).ok()?;
+        let png = fs::read(self.file(&entry.screen, "png")).ok()?;
+        let elements = fs::read(self.file(&entry.screen, "elements")).ok()?;
         Some(Drawn {
             png,
             elements: String::from_utf8_lossy(&elements).into_owned(),
@@ -114,7 +162,7 @@ impl Goldens {
         }
     }
 
-    /// What `walk` drew now, if it ran at the golden size.
+    /// What `walk` drew now, if it ran at this size.
     pub fn drawn_now(&self, walk: &str) -> Option<&Drawn> {
         self.fresh
             .iter()

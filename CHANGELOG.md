@@ -18,6 +18,14 @@ GitHub release takes its section as its notes.
 - A run of apps already built keeps its files (`--headless`'s shots, the
   web page's `card.img`) in `emulator/` in dsn's cache folder (`dsn/` in
   the system's, or `$DSN_CACHE`), so nothing is written beside the apps.
+- `dsn test` keeps goldens at more sizes than 480x800: `[test] goldens =
+  ["480x800", "552x768"]` in `dsn.toml` (or `dsn config set test.goldens
+  480x800,552x768`). A walk is compared at each golden size it runs at; the
+  480x800 goldens keep their names, the others sit beside them as
+  `<screen>@552x768.png`, `.elements`, `walks@552x768.txt` and
+  `version@552x768`, each size updated, deduplicated, stamped and checked by
+  `dsn check` on its own. Unset, nothing changes. With scenario files named,
+  `dsn test` reads the `--app` folder's `dsn.toml` when it is not in an app.
 
 ## v0.2.0
 

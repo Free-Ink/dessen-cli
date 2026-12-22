@@ -1,7 +1,8 @@
 //! What a run of the screen tests is asked to do.
 
-/// The one size with goldens: most boards are 480x800. The other sizes run
-/// every walk through the live checks and commit nothing.
+/// The size with goldens when the settings name none (most boards are
+/// 480x800), and the one whose goldens' names carry no size. Sizes without
+/// goldens run every walk through the live checks and commit nothing.
 pub const GOLDEN_SIZE: &str = "480x800";
 
 #[derive(Clone, Debug)]
@@ -21,6 +22,9 @@ pub struct Options {
     pub only: String,
     /// Empty: every size a walk names.
     pub sizes: Vec<String>,
+    /// The sizes with goldens (`test.goldens`); the first names the screens
+    /// of the sizes without.
+    pub goldens: Vec<String>,
     /// Scenario files, each with the image it runs (empty: `<root>/build/<app>.bin`).
     pub files: Vec<(String, String)>,
     pub tolerance: i32,
@@ -38,6 +42,7 @@ impl Default for Options {
             coverage: false,
             only: String::new(),
             sizes: Vec::new(),
+            goldens: vec![GOLDEN_SIZE.to_string()],
             files: Vec::new(),
             tolerance: 1,
             version: String::new(),

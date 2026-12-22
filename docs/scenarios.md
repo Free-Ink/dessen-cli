@@ -22,15 +22,15 @@ must draw the same picture both times (standard 9).
 |---|---|
 | `build/<app>.bin` | The app's test build (or name an image before its scenario file) |
 | `tests/<app>.scenarios` | Its walks and checks |
-| `tests/golden/<app>/` | Its goldens, beside the scenario file: a `.png` and an `.elements` per screen, `walks.txt`, `version` |
+| `tests/golden/<app>/` | Its goldens, beside the scenario file: a `.png` and an `.elements` per screen, `walks.txt`, `version`; at another golden size the same with `@<size>` before the extension |
 | `build/screens/<app>/` | Written: the pictures of the sizes without goldens |
 | `build/screen-diffs/<app>/` | Written: a diff image for each screen that changed |
 
 ## Goldens
 
-**Goldens are at 480×800 only**, the size most boards have. There the screen
-a walk ends on is compared with its golden in `golden/<app>/`, beside the
-scenario file:
+**Goldens are at 480×800**, the size most boards have, unless the app's
+settings name more sizes (below). At a golden size the screen a walk ends on
+is compared with its golden in `golden/<app>/`, beside the scenario file:
 
 | Golden | Compared how | Fails when |
 | --- | --- | --- |
@@ -48,6 +48,28 @@ screen changes one pair of files.
 The other sizes commit nothing: their pictures are left in
 `build/screens/<app>/<walk>@<size>.png` for a look. Look at them when a change
 could reach landscape or a large panel differently.
+
+### Goldens at more sizes
+
+An app whose screens must hold at another size too (the EEGO A4's 552×768)
+names its golden sizes in its `dsn.toml` ([dsn.md](dsn.md#settings)):
+
+```toml
+[test]
+goldens = ["480x800", "552x768"]
+```
+
+Unset, it is `["480x800"]`. A walk is compared at each golden size it runs at
+(its `sizes=`, or the file's `sizes =`): give the walks the size too. The
+480×800 goldens keep their names; those of any other size sit beside them in
+the same folder, with the size before the extension: `<screen>@552x768.png`,
+`<screen>@552x768.elements`, `walks@552x768.txt` and `version@552x768`. Each
+size is a set of goldens of its own, kept by every rule here: its screens
+stored once, a new one failing its first run, `--update` rewriting what
+differs and dropping its goldens no walk ends on (another size's are left
+alone), its own `version`, and its diff images as
+`build/screen-diffs/<app>/<walk>@<size>.png`. A golden size leaves no picture
+in `build/screens/`.
 
 How a screen is drawn is not a test: a new framework is expected to draw the
 same screen with different calls. The tolerance is `SCREEN_TOLERANCE` (1 by
@@ -72,7 +94,8 @@ never raise `SCREEN_TOLERANCE` to make a failure go away.
 ### Which dessen drew a golden
 
 Each app's golden folder holds `version`, the dessen that drew it (`dessen
-0.2.0`; `dsn --version` names the dessen it carries). A new screen and `--update` write it; a
+0.2.0`; `dsn --version` names the dessen it carries), and `version@<size>`
+for each other golden size. A new screen and `--update` write it; a
 plain run leaves it alone.
 
 When a picture differs from a golden another version drew, the failure says
@@ -166,6 +189,8 @@ dsn test --standards | --coverage [...]
 - With files, each `APP.bin` runs the scenario files after it, instead of
   `build/<app>.bin`; `--app DIR` says where `build/` and the manifests are
   (default: the current folder). Goldens are always beside the scenario file.
+  The golden sizes (`test.goldens`) come from the settings of the app in or
+  above that folder, else from the folder's own `dsn.toml`.
 - `--show` prints each walk's last screen: its draw calls and reports.
 - `UPDATE_GOLDENS=1` is `--update`; `SCREEN_TOLERANCE` sets the tolerance.
 
@@ -263,7 +288,8 @@ Keep a check to what is true at every size the walk runs at, or give the walk
 `sizes=`.
 
 **Coverage.** `--coverage` lists, per screen, the things the app reports that
-no check names, and a total per app, at 480x800 (or a walk's first size). An
+no check names, and a total per app, at each golden size (or a walk's first
+size, when it runs at none). An
 app that reports everything it draws can declare `coverage = full`. From then
 on, a reported thing that no check names fails its screen, at every size:
 `button 'New' at 317,8 87x50 is reported and no check names it`. Texts do not

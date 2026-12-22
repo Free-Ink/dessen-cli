@@ -17,6 +17,8 @@ pub struct Request {
     /// One walk: its name, or with scenario files named, APP or APP/WALK.
     pub walk: Option<String>,
     pub sizes: Vec<String>,
+    /// The sizes with goldens: the settings' `test.goldens`.
+    pub goldens: Vec<String>,
     /// Print the trace of each walk's last screen.
     pub show: bool,
     /// How far ink may move, in pixels, before a picture differs.
@@ -45,6 +47,7 @@ impl Request {
             coverage: self.mode == Mode::Coverage,
             only,
             sizes: self.sizes.clone(),
+            goldens: self.goldens.clone(),
             files,
             tolerance: self.tolerance,
             version: player::version(),
@@ -85,7 +88,12 @@ pub fn run(project: &Project, image: &Path, request: &Request) -> Result<i32> {
         .context("the screen tests could not run")?;
     log.terminal.flush()?;
     if matches!(request.mode, Mode::Compare { .. }) {
-        let page = write_page(project, &files, &String::from_utf8_lossy(&log.copy))?;
+        let page = write_page(
+            project,
+            &files,
+            &request.goldens,
+            &String::from_utf8_lossy(&log.copy),
+        )?;
         println!("screens: {}", project.show(&page));
     }
     Ok(code)

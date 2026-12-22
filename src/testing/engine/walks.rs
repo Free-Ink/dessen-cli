@@ -9,7 +9,7 @@ use crate::testing::engine::files::{TempDir, join, write_file};
 use crate::testing::engine::golden::compare_with_golden;
 use crate::testing::engine::listing::{Cover, Found, rule_of};
 use crate::testing::engine::live::{Outcome, live_checks};
-use crate::testing::engine::options::{GOLDEN_SIZE, Options};
+use crate::testing::engine::options::Options;
 use crate::testing::engine::trace_text::trace_text;
 use crate::testing::fixtures::storage;
 use crate::testing::goldens::Goldens;
@@ -25,7 +25,7 @@ pub(super) fn run_walks(
     options: &Options,
     spec: &Spec,
     image: &str,
-    goldens: &mut Goldens,
+    goldens: &mut [Goldens],
 ) -> std::io::Result<Found> {
     let mut found = Found::default();
     // What each walk reported and named, merged per screen once every walk
@@ -71,17 +71,25 @@ pub(super) fn run_walks(
         }
     }
     for ((size, walk), (reported, named)) in by_walk {
-        let screen = found
-            .cover
-            .entry((size, goldens.screen_name(&walk)))
-            .or_default();
+        let name = screen_name(goldens, &size, &walk);
+        let screen = found.cover.entry((size, name)).or_default();
         screen.0.extend(reported);
         screen.1.extend(named);
     }
     Ok(found)
 }
 
-/// Whether --only and --sizes (and --coverage's one size) leave this walk at
+/// The screen `walk` ends on at `size`, as that size's goldens name it; at a
+/// size without goldens, as the first golden size's do.
+fn screen_name(goldens: &[Goldens], size: &str, walk: &str) -> String {
+    goldens
+        .iter()
+        .find(|kept| kept.size() == size)
+        .or(goldens.first())
+        .map_or_else(|| walk.to_string(), |kept| kept.screen_name(walk))
+}
+
+/// Whether --only and --sizes (and --coverage's sizes) leave this walk at
 /// this size to run.
 pub(super) fn selected(options: &Options, spec: &Spec, walk: &Walk, size: &str) -> bool {
     if !options.only.is_empty()
@@ -93,18 +101,18 @@ pub(super) fn selected(options: &Options, spec: &Spec, walk: &Walk, size: &str) 
     if !options.sizes.is_empty() && !options.sizes.iter().any(|wanted| wanted == size) {
         return false;
     }
-    // --coverage: the golden size, or a walk's first size when it has none.
-    let has_golden = walk.sizes.iter().any(|walk_size| walk_size == GOLDEN_SIZE);
-    let first = if has_golden {
-        GOLDEN_SIZE
+    // --coverage: the golden sizes, or a walk's first size when it has none.
+    let golden = |wanted: &String| options.goldens.contains(wanted);
+    let counted = if walk.sizes.iter().any(golden) {
+        golden(&size.to_string())
     } else {
-        walk.sizes[0].as_str()
+        size == walk.sizes[0]
     };
-    !(options.coverage && options.sizes.is_empty() && size != first)
+    !(options.coverage && options.sizes.is_empty() && !counted)
 }
 
-/// One walk at one size: the live checks, the standards, and at the golden
-/// size the comparison with its golden. With --standards it checks every
+/// One walk at one size: the live checks, the standards, and at a golden
+/// size the comparison with its golden there. With --standards it checks every
 /// standard and compares nothing.
 pub(super) fn check_walk(
     out: &mut dyn Write,
@@ -113,7 +121,7 @@ pub(super) fn check_walk(
     walk: &Walk,
     image: &str,
     size: &str,
-    goldens: &mut Goldens,
+    goldens: &mut [Goldens],
 ) -> Outcome {
     let mut outcome = Outcome::default();
     let dimensions = parse_size(size).unwrap_or((0, 0));
@@ -147,7 +155,7 @@ pub(super) fn check_walk(
     let Some(last) = result.frames.last() else {
         return outcome;
     };
-    if size != GOLDEN_SIZE {
+    let Some(kept) = goldens.iter_mut().find(|kept| kept.size() == size) else {
         // no golden: the picture is kept under build/ for a look
         write_file(
             &join(
@@ -157,8 +165,8 @@ pub(super) fn check_walk(
             &result.png,
         );
         return outcome;
-    }
-    compare_with_golden(options, spec, walk, &result, last, goldens, &mut outcome);
+    };
+    compare_with_golden(options, spec, walk, &result, last, kept, &mut outcome);
     outcome
 }
 

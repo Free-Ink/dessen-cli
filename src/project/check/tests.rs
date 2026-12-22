@@ -268,7 +268,7 @@ fn scenario_files_of_one_app_share_its_goldens() {
     }
     for (name, walk) in [("browse.scenarios", "root"), ("long.scenarios", "end")] {
         let spec = read_spec(&tests.join(name).to_string_lossy()).expect("a scenario file");
-        let mut goldens = Goldens::open(&spec.golden_root(), &spec.app);
+        let mut goldens = Goldens::open(&spec.golden_root(), &spec.app, "480x800");
         let drawn = Drawn {
             png: walk.as_bytes().to_vec(),
             elements: format!("{walk}\n"),
@@ -276,14 +276,19 @@ fn scenario_files_of_one_app_share_its_goldens() {
         };
         goldens.record(walk, drawn);
         goldens
-            .save(&golden_walks(&spec), true, "0.1.0")
+            .save(&golden_walks(&spec, "480x800"), true, "0.1.0")
             .expect("saved");
     }
 
     let project = Project::find(&folder).expect("an app");
     let mut findings = Findings::default();
     for (name, _) in files {
-        scenario_file(&project, &tests.join(name), &mut findings);
+        scenario_file(
+            &project,
+            &tests.join(name),
+            &["480x800".to_string()],
+            &mut findings,
+        );
     }
     let said: Vec<String> = findings
         .list
@@ -295,6 +300,60 @@ fn scenario_files_of_one_app_share_its_goldens() {
         [
             "Good tests/browse.scenarios: 1 walks, each with its golden",
             "Good tests/long.scenarios: 1 walks, each with its golden",
+        ]
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// At a second golden size a walk needs a golden of its own there, and a
+/// golden of a walk that is gone is stale at that size alone.
+#[test]
+fn every_golden_size_needs_its_goldens() {
+    use crate::project::check::screens::scenario_file;
+    use crate::testing::goldens::{Drawn, Goldens};
+    use crate::testing::spec::read_spec;
+
+    let folder = std::env::temp_dir().join(format!("dsn-check-sizes-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let tests = folder.join("tests");
+    std::fs::create_dir_all(&tests).expect("a folder");
+    std::fs::write(
+        folder.join("Cargo.toml"),
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n",
+    )
+    .expect("written");
+    let file = tests.join("demo.scenarios");
+    std::fs::write(&file, "app = demo\nsizes = 480x800 552x768\nwalk root :\n").expect("written");
+    let spec = read_spec(&file.to_string_lossy()).expect("a scenario file");
+    let drawn = Drawn {
+        png: b"root".to_vec(),
+        elements: "root\n".into(),
+        ending: "waiting".into(),
+    };
+    let mut tall = Goldens::open(&spec.golden_root(), &spec.app, "480x800");
+    tall.record("root", drawn.clone());
+    tall.save(&["root".to_string()], true, "0.1.0")
+        .expect("saved");
+    let mut wide = Goldens::open(&spec.golden_root(), &spec.app, "552x768");
+    wide.record("gone", drawn);
+    wide.save(&["gone".to_string()], true, "0.1.0")
+        .expect("saved");
+
+    let project = Project::find(&folder).expect("an app");
+    let mut findings = Findings::default();
+    let sizes = ["480x800".to_string(), "552x768".to_string()];
+    scenario_file(&project, &file, &sizes, &mut findings);
+    let said: Vec<String> = findings
+        .list
+        .into_iter()
+        .map(|finding| format!("{:?} {}", finding.level, finding.message))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "Good tests/demo.scenarios: 1 walks, each with its golden",
+            "Warning tests/demo.scenarios: 1 of 1 walks have no golden at 552x768 yet",
+            "Warning tests/golden/demo: goldens at 552x768 of walks that are gone: gone",
         ]
     );
     let _ = std::fs::remove_dir_all(&folder);

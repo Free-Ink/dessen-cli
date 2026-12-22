@@ -159,16 +159,16 @@ fn an_update_from_one_scenario_file_keeps_the_others_goldens() {
         (&long, &["end"]),
         (&browse, &["root", "help"]),
     ] {
-        let mut goldens = Goldens::open(&spec.golden_root(), &spec.app);
+        let mut goldens = Goldens::open(&spec.golden_root(), &spec.app, "480x800");
         for walk in walks {
             goldens.record(walk, drawn(walk));
         }
         goldens
-            .save(&super::golden_walks(spec), true, "0.1.0")
+            .save(&super::golden_walks(spec, "480x800"), true, "0.1.0")
             .unwrap();
     }
 
-    let goldens = Goldens::open(&browse.golden_root(), "demo");
+    let goldens = Goldens::open(&browse.golden_root(), "demo", "480x800");
     let lines: Vec<String> = goldens
         .index
         .iter()
@@ -197,4 +197,186 @@ fn an_update_from_one_scenario_file_keeps_the_others_goldens() {
         ]
     );
     let _ = fs::remove_dir_all(&folder);
+}
+
+/// A run of the screen tests in a folder of its own: a hand-made image that
+/// clears the screen and waits, and a scenario file with one walk at three
+/// sizes. Its golden folder is `tests/golden/blank/`.
+mod golden_sizes {
+    use std::fs;
+    use std::path::PathBuf;
+
+    use crate::runtime::session::tests::encode::{BACK_TWO, CALL, add_immediate};
+    use crate::runtime::session::tests::one_at_a_time;
+    use crate::testing::engine::options::Options;
+    use crate::testing::engine::run;
+
+    struct Folder {
+        root: PathBuf,
+    }
+
+    impl Folder {
+        fn new(name: &str) -> Folder {
+            let root = std::env::temp_dir()
+                .join(format!("dsn-golden-sizes-{}-{name}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            fs::create_dir_all(root.join("tests")).unwrap();
+            fs::write(root.join("blank.bin"), blank_image()).unwrap();
+            fs::write(
+                root.join("tests/blank.scenarios"),
+                "app = blank\nsizes = 480x800 552x768 800x480\nwalk root skip=screen,fit,text :\n",
+            )
+            .unwrap();
+            Folder { root }
+        }
+
+        /// The screen tests at `goldens`: the exit code and what they printed.
+        fn run(&self, goldens: &[&str], update: bool) -> (i32, String) {
+            let options = Options {
+                root: self.root.to_string_lossy().into_owned(),
+                update,
+                goldens: goldens.iter().map(ToString::to_string).collect(),
+                files: vec![(
+                    self.root
+                        .join("tests/blank.scenarios")
+                        .to_string_lossy()
+                        .into_owned(),
+                    self.root.join("blank.bin").to_string_lossy().into_owned(),
+                )],
+                version: "0.0.1".into(),
+                ..Options::default()
+            };
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let code = run(&options, &mut out, &mut err).unwrap();
+            assert!(err.is_empty(), "{}", String::from_utf8_lossy(&err));
+            (code, String::from_utf8_lossy(&out).into_owned())
+        }
+
+        fn goldens(&self) -> PathBuf {
+            self.root.join("tests/golden/blank")
+        }
+
+        fn golden_files(&self) -> Vec<String> {
+            let mut names: Vec<String> = fs::read_dir(self.goldens())
+                .unwrap()
+                .map(|file| file.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        }
+
+        fn kept(&self, picture: &str) -> bool {
+            self.root
+                .join("build/screens/blank")
+                .join(picture)
+                .is_file()
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    /// `clear()`, `refresh()`, then `wait_event()` forever.
+    fn blank_image() -> Vec<u8> {
+        let call_number = 17;
+        let code = [
+            add_immediate(call_number, 0, 16),
+            CALL,
+            add_immediate(call_number, 0, 2),
+            CALL,
+            add_immediate(call_number, 0, 1),
+            CALL,
+            BACK_TWO,
+        ];
+        let header = [0x314e_5344_u32, 4096, 16, 1];
+        header
+            .iter()
+            .chain(code.iter())
+            .flat_map(|word| word.to_le_bytes())
+            .collect()
+    }
+
+    #[test]
+    fn each_golden_size_is_written_then_compared() {
+        let _turn = one_at_a_time();
+        let folder = Folder::new("both");
+        let both = ["480x800", "552x768"];
+        let (code, out) = folder.run(&both, false);
+        assert_eq!(code, 1, "{out}");
+        for golden in ["root.png", "root@552x768.png"] {
+            let path = folder.goldens().join(golden);
+            let written = format!(
+                "new golden written, look at it and run again: {}",
+                path.display()
+            );
+            assert!(out.contains(&written), "{out}");
+        }
+        assert_eq!(
+            folder.golden_files(),
+            [
+                "root.elements",
+                "root.png",
+                "root@552x768.elements",
+                "root@552x768.png",
+                "version",
+                "version@552x768",
+                "walks.txt",
+                "walks@552x768.txt"
+            ]
+        );
+        assert!(folder.kept("root@800x480.png"), "no golden at 800x480");
+        assert!(!folder.kept("root@552x768.png"), "a golden at 552x768");
+        let (code, out) = folder.run(&both, false);
+        assert_eq!(code, 0, "{out}");
+
+        // The 552x768 golden is compared: one of another size fails it.
+        let tall = fs::read(folder.goldens().join("root.png")).unwrap();
+        fs::write(folder.goldens().join("root@552x768.png"), &tall).unwrap();
+        let (code, out) = folder.run(&both, false);
+        assert_eq!(code, 1, "{out}");
+        assert!(out.contains("FAIL  blank/root@552x768"), "{out}");
+        assert!(!out.contains("FAIL  blank/root@480x800"), "{out}");
+        assert!(out.contains("the picture changed size"), "{out}");
+
+        // --update rewrites it and drops a 552x768 golden no walk ends on.
+        fs::write(folder.goldens().join("gone@552x768.png"), &tall).unwrap();
+        fs::write(folder.goldens().join("gone@552x768.elements"), "").unwrap();
+        let index = folder.goldens().join("walks@552x768.txt");
+        let listed = fs::read_to_string(&index).unwrap();
+        fs::write(&index, format!("{listed}gone gone waiting\n")).unwrap();
+        let (code, out) = folder.run(&both, true);
+        assert_eq!(code, 0, "{out}");
+        assert!(out.contains("golden updated"), "{out}");
+        assert!(
+            !folder
+                .golden_files()
+                .iter()
+                .any(|name| name.starts_with("gone"))
+        );
+        assert_eq!(fs::read_to_string(&index).unwrap(), listed);
+        assert_ne!(
+            fs::read(folder.goldens().join("root@552x768.png")).unwrap(),
+            tall
+        );
+        let (code, out) = folder.run(&both, false);
+        assert_eq!(code, 0, "{out}");
+    }
+
+    #[test]
+    fn unset_only_480x800_has_goldens() {
+        let _turn = one_at_a_time();
+        let folder = Folder::new("unset");
+        let (code, out) = folder.run(&["480x800"], false);
+        assert_eq!(code, 1, "{out}");
+        assert_eq!(
+            folder.golden_files(),
+            ["root.elements", "root.png", "version", "walks.txt"]
+        );
+        assert!(folder.kept("root@552x768.png"));
+        assert!(folder.kept("root@800x480.png"));
+        assert_eq!(folder.run(&["480x800"], false).0, 0);
+    }
 }

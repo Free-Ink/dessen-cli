@@ -7,7 +7,7 @@ use crate::testing::engine::files::{join, write_file};
 use crate::testing::engine::live::Outcome;
 use crate::testing::engine::options::Options;
 use crate::testing::engine::trace_text::cut;
-use crate::testing::goldens::{Drawn, Goldens, Shared};
+use crate::testing::goldens::{Drawn, Goldens, Shared, size_suffix};
 use crate::testing::pictures::{compare, decode_gray1, diff_picture};
 use crate::testing::spec::{Spec, Walk};
 use crate::testing::text::diff::unified_diff;
@@ -30,13 +30,13 @@ pub(super) struct Differences {
     pub(super) notes: Vec<String>,
 }
 
-/// The picture drawn now against the golden's: a diff picture under build/
-/// when ink moved more than the tolerance.
+/// The picture drawn now against the golden's in `goldens`: a diff picture
+/// under build/ when ink moved more than the tolerance.
 pub(super) fn compare_pictures(
     options: &Options,
     spec: &Spec,
     walk: &Walk,
-    drawn_by: &str,
+    goldens: &Goldens,
     old: &Drawn,
     now: &Drawn,
     screen: &str,
@@ -59,17 +59,22 @@ pub(super) fn compare_pictures(
             "the picture moved within {tolerance} px: {screen}.png"
         )),
         Some(count) => {
-            let diff = format!("build/screen-diffs/{}/{}.png", spec.app, walk.name);
+            let diff = format!(
+                "build/screen-diffs/{}/{}{}.png",
+                spec.app,
+                walk.name,
+                size_suffix(goldens.size())
+            );
             write_file(
                 &join(&options.root, &diff),
                 &diff_picture(&before, &after, &mismatch.bad),
             );
             let stamp = format!("dessen {}", options.version);
-            if !drawn_by.is_empty() && drawn_by != stamp {
+            let drawn_by = &goldens.drawn_by;
+            if !drawn_by.is_empty() && *drawn_by != stamp {
                 found.differs.push(format!(
-                    "the golden was drawn by {} and this is {stamp}: a renderer change, not a broken screen? \
+                    "the golden was drawn by {drawn_by} and this is {stamp}: a renderer change, not a broken screen? \
                      Look at {diff}; if only the drawing changed, bless it (make xpui-bless APP={})",
-                    drawn_by,
                     app_name(&spec.app)
                 ));
             } else {
@@ -125,8 +130,8 @@ pub(super) fn compare_element_lists(
     }
 }
 
-/// The last screen at the golden size against its golden: recorded when it
-/// has none, else compared (or updated, with --update).
+/// The last screen at a golden size against its golden in `goldens`, that
+/// size's: recorded when it has none, else compared (or updated, with --update).
 pub(super) fn compare_with_golden(
     options: &Options,
     spec: &Spec,
@@ -152,31 +157,24 @@ pub(super) fn compare_with_golden(
                 "recorded: it ends on {same}, the screen walk {same} drew"
             )),
             None => outcome.problems.push(format!(
-                "new golden written, look at it and run again: {folder}/{}.png",
-                walk.name
+                "new golden written, look at it and run again: {}",
+                shown(&goldens.file(&walk.name, "png"))
             )),
         }
         return;
     };
     let screen = format!(
-        "{folder}/{}",
+        "{folder}/{}{}",
         goldens
             .find(&walk.name)
-            .map_or("", |entry| entry.screen.as_str())
+            .map_or("", |entry| entry.screen.as_str()),
+        size_suffix(goldens.size())
     );
 
     let mut found = if old.png == drawn.png {
         Differences::default()
     } else {
-        compare_pictures(
-            options,
-            spec,
-            walk,
-            &goldens.drawn_by,
-            &old,
-            &drawn,
-            &screen,
-        )
+        compare_pictures(options, spec, walk, goldens, &old, &drawn, &screen)
     };
     if old.elements != drawn.elements {
         compare_element_lists(options, &old, &drawn, &screen, &mut found);

@@ -1,4 +1,4 @@
-//! `build/screens.html`: every walk's golden, its pictures at the other sizes
+//! `build/screens.html`: every walk's goldens, its pictures at the other sizes
 //! and what changed, with the run's log under them.
 
 use std::fmt::Write;
@@ -7,18 +7,27 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 
 use crate::project::Project;
-use crate::testing::goldens::Goldens;
+use crate::testing::goldens::{Goldens, size_suffix};
 use crate::testing::spec;
+use crate::testing::spec::lines::parse_size;
 
-/// `build/screens.html`: each walk's golden, its other sizes, and its diff
-/// when it changed; the log under them.
-pub(super) fn write_page(project: &Project, files: &[PathBuf], log: &str) -> Result<PathBuf> {
+/// `build/screens.html`: each walk's golden at each of `sizes` (the golden
+/// sizes), its other sizes, and its diff when it changed; the log under them.
+pub(super) fn write_page(
+    project: &Project,
+    files: &[PathBuf],
+    sizes: &[String],
+    log: &str,
+) -> Result<PathBuf> {
     let mut body = String::new();
     for file in files {
         let Ok(parsed) = spec::read_spec(&file.to_string_lossy()) else {
             continue;
         };
-        let goldens = Goldens::open(&parsed.golden_root(), &parsed.app);
+        let goldens: Vec<Goldens> = sizes
+            .iter()
+            .map(|size| Goldens::open(&parsed.golden_root(), &parsed.app, size))
+            .collect();
         let _ = writeln!(body, "<h2>{}</h2>", escape(&parsed.app));
         for walk in &parsed.walks {
             body.push_str(&walk_section(project, &parsed.app, &walk.name, &goldens));
@@ -45,36 +54,56 @@ pub(super) const STYLE: &str = "body{font:14px system-ui,sans-serif;margin:24px;
     img{border:1px solid #999;max-height:420px}\
     .changed h3{color:#b00}pre{background:#f4f4f4;padding:12px;overflow:auto}";
 
-pub(super) fn walk_section(project: &Project, app: &str, walk: &str, goldens: &Goldens) -> String {
+/// One walk: its golden and what changed at each golden size, then its
+/// pictures at the sizes without goldens.
+pub(super) fn walk_section(
+    project: &Project,
+    app: &str,
+    walk: &str,
+    goldens: &[Goldens],
+) -> String {
     let build = project.build_dir();
-    let diff = build
-        .join("screen-diffs")
-        .join(app)
-        .join(format!("{walk}.png"));
-    let changed = diff.is_file();
+    let mut changed = false;
     let mut figures = String::new();
-    if let Some(entry) = goldens.find(walk) {
-        let golden = goldens.dir().join(format!("{}.png", entry.screen));
-        if golden.is_file() {
-            figures.push_str(&figure(&build, &golden, "golden, 480x800"));
+    for kept in goldens {
+        let suffix = size_suffix(kept.size());
+        if let Some(entry) = kept.find(walk) {
+            let golden = kept.file(&entry.screen, "png");
+            if golden.is_file() {
+                let caption = format!("golden, {}", kept.size());
+                figures.push_str(&figure(&build, &golden, &caption));
+            }
         }
-    }
-    if changed {
-        figures.push_str(&figure(&build, &diff, "what changed"));
+        let diff = build
+            .join("screen-diffs")
+            .join(app)
+            .join(format!("{walk}{suffix}.png"));
+        if diff.is_file() {
+            changed = true;
+            let caption = if suffix.is_empty() {
+                "what changed".to_string()
+            } else {
+                format!("what changed, {}", kept.size())
+            };
+            figures.push_str(&figure(&build, &diff, &caption));
+        }
     }
     let others = build.join("screens").join(app);
     if let Ok(entries) = std::fs::read_dir(&others) {
-        let mut pictures: Vec<PathBuf> = entries
+        let mut pictures: Vec<(PathBuf, String)> = entries
             .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-            .filter(|path| {
-                path.file_name()
-                    .is_some_and(|name| name.to_string_lossy().starts_with(&format!("{walk}@")))
+            .filter_map(|path| {
+                let stem = path.file_stem()?.to_string_lossy().into_owned();
+                let size = stem.strip_prefix(&format!("{walk}@"))?.to_string();
+                Some((path, size))
+            })
+            // A size with goldens shows them, not a picture an earlier run left.
+            .filter(|(_, size)| {
+                parse_size(size).is_none() || !goldens.iter().any(|kept| kept.size() == size)
             })
             .collect();
         pictures.sort();
-        for picture in pictures {
-            let stem = picture.file_stem().unwrap_or_default().to_string_lossy();
-            let size = stem.rsplit('@').next().unwrap_or_default().to_string();
+        for (picture, size) in pictures {
             figures.push_str(&figure(&build, &picture, &size));
         }
     }

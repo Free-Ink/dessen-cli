@@ -18,7 +18,7 @@ impl Store {
         Store { root }
     }
     fn open(&self) -> Goldens {
-        Goldens::open(&self.root, "app")
+        Goldens::open(&self.root, "app", "480x800")
     }
     fn files(&self) -> Vec<String> {
         let mut out: Vec<String> = fs::read_dir(self.root.join("app"))
@@ -299,4 +299,74 @@ fn recording_a_walk_again_keeps_its_place() {
         .collect();
     assert_eq!(walks, ["root", "help"]);
     assert_eq!(goldens.drawn_now("root").unwrap().png, b"3");
+}
+
+/// Goldens at another size sit beside the 480x800 ones, the size before each
+/// extension; a save or an update at one size leaves the other's alone.
+#[test]
+fn another_size_keeps_its_goldens_beside_and_apart() {
+    let store = Store::new("sizes");
+    let at = |size: &str| Goldens::open(&store.root, "app", size);
+    let mut tall = at("480x800");
+    tall.fresh = fresh(&[("root", screen("1", &["Home"], "waiting"))]);
+    tall.save(&order(&["root"]), false, "0.1.0").unwrap();
+    let mut wide = at("552x768");
+    wide.fresh = fresh(&[
+        ("root", screen("2", &["Home"], "waiting")),
+        ("help", screen("3", &["Help"], "waiting")),
+        ("back", screen("2", &["Home"], "waiting")),
+    ]);
+    wide.save(&order(&["root", "help", "back"]), false, "0.2.0")
+        .unwrap();
+    assert_eq!(
+        store.files(),
+        [
+            "help@552x768.elements",
+            "help@552x768.png",
+            "root.elements",
+            "root.png",
+            "root@552x768.elements",
+            "root@552x768.png",
+            "version",
+            "version@552x768",
+            "walks.txt",
+            "walks@552x768.txt"
+        ]
+    );
+    assert_eq!(Store::index(&at("480x800")), ["root root waiting"]);
+    assert_eq!(
+        Store::index(&at("552x768")),
+        [
+            "root root waiting",
+            "help help waiting",
+            "back root waiting"
+        ]
+    );
+    assert_eq!(at("480x800").screen("root").unwrap().png, b"1");
+    assert_eq!(at("552x768").screen("back").unwrap().png, b"2");
+    assert_eq!(at("480x800").drawn_by, "dessen 0.1.0");
+    assert_eq!(at("552x768").drawn_by, "dessen 0.2.0");
+
+    // An update at 480x800 drops none of 552x768's; one at 552x768 drops
+    // its own goldens of walks that are gone.
+    let mut tall = at("480x800");
+    tall.fresh = fresh(&[("root", screen("1", &["Home"], "waiting"))]);
+    tall.save(&order(&["root"]), true, "0.2.0").unwrap();
+    assert!(store.files().contains(&"help@552x768.png".to_string()));
+    let mut wide = at("552x768");
+    wide.fresh = fresh(&[("root", screen("2", &["Home"], "waiting"))]);
+    wide.save(&order(&["root"]), true, "0.2.0").unwrap();
+    assert_eq!(
+        store.files(),
+        [
+            "root.elements",
+            "root.png",
+            "root@552x768.elements",
+            "root@552x768.png",
+            "version",
+            "version@552x768",
+            "walks.txt",
+            "walks@552x768.txt"
+        ]
+    );
 }

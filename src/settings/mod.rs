@@ -1,5 +1,6 @@
 //! dsn's settings, kept between runs: where the emulator, each board's
-//! firmware and the card to start from are. An app's own file (`dsn.toml` or
+//! firmware and the card to start from are, and the sizes the screen tests
+//! keep goldens at. An app's own file (`dsn.toml` or
 //! `.dsn.toml`) comes before the global `~/.config/dsn/config.toml`, key by
 //! key: `files` says where they are and how they add up.
 
@@ -13,6 +14,8 @@ use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
 use crate::emulator::Board;
+use crate::testing::engine::options::GOLDEN_SIZE;
+use crate::testing::spec::lines::parse_size;
 
 #[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -27,6 +30,33 @@ pub struct Settings {
     pub run: RunSettings,
     #[serde(default, skip_serializing_if = "InstallSettings::is_empty")]
     pub install: InstallSettings,
+    #[serde(default, skip_serializing_if = "TestSettings::is_empty")]
+    pub test: TestSettings,
+}
+
+/// The `[test]` table: what `dsn test` keeps of the screens it draws.
+#[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct TestSettings {
+    /// The screen sizes with goldens (`["480x800", "552x768"]`); 480x800
+    /// alone when unset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub goldens: Option<Vec<String>>,
+}
+
+impl TestSettings {
+    fn is_empty(&self) -> bool {
+        self.goldens.is_none()
+    }
+
+    /// The sizes with goldens, after checking each is a size and none comes
+    /// twice: 480x800 alone when unset.
+    pub fn golden_sizes(&self) -> Result<Vec<String>> {
+        match &self.goldens {
+            Some(sizes) => golden_sizes(sizes.iter().map(String::as_str)),
+            None => Ok(vec![GOLDEN_SIZE.to_string()]),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Default, Debug, Clone, PartialEq, Eq)]
@@ -74,7 +104,7 @@ impl RunSettings {
 
 /// The keys `dsn config set` takes.
 pub const KEYS: &str = "emulator, firmware.<board>, run.board, run.card, run.wifi, \
-                        install.to, install.home, install.eject \
+                        install.to, install.home, install.eject, test.goldens \
                         (boards: x3, x4, x4pro, picco, eego_a4, sticky)";
 
 impl Settings {
@@ -105,6 +135,9 @@ impl Settings {
         }
         if let Some(eject) = self.install.eject {
             entries.push(("install.eject".to_string(), eject.to_string()));
+        }
+        if let Some(goldens) = &self.test.goldens {
+            entries.push(("test.goldens".to_string(), goldens.join(",")));
         }
         entries
     }
@@ -141,6 +174,9 @@ impl Settings {
         if over.install.eject.is_some() {
             self.install.eject = over.install.eject;
         }
+        if over.test.goldens.is_some() {
+            self.test.goldens.clone_from(&over.test.goldens);
+        }
     }
 
     /// Every path, changed by `change`: how a file's relative paths are
@@ -174,6 +210,7 @@ impl Settings {
             }
             "install.home" => self.install.home = Some(switch(value)?),
             "install.eject" => self.install.eject = Some(switch(value)?),
+            "test.goldens" => self.test.goldens = Some(golden_sizes(value.split(','))?),
             _ => match key.strip_prefix("firmware.") {
                 Some(board) => self.set_firmware(board, Path::new(value))?,
                 None => bail!("dsn has no setting {key}: the keys are {KEYS}"),
@@ -199,6 +236,7 @@ impl Settings {
             "install.to" => self.install.to.take().is_some(),
             "install.home" => self.install.home.take().is_some(),
             "install.eject" => self.install.eject.take().is_some(),
+            "test.goldens" => self.test.goldens.take().is_some(),
             _ => match key.strip_prefix("firmware.") {
                 Some(board) => self.firmware.remove(board).is_some(),
                 None => bail!("dsn has no setting {key}: the keys are {KEYS}"),
@@ -227,6 +265,25 @@ fn switch(value: &str) -> Result<bool> {
         "false" | "off" | "no" => Ok(false),
         _ => bail!("{value} is not on or off: true or false"),
     }
+}
+
+/// Screen sizes with goldens, as `WIDTHxHEIGHT`: at least one, each a size,
+/// none twice.
+fn golden_sizes<'a>(sizes: impl Iterator<Item = &'a str>) -> Result<Vec<String>> {
+    let mut kept: Vec<String> = Vec::new();
+    for size in sizes.map(str::trim) {
+        if parse_size(size).is_none() {
+            bail!("{size:?} is not a screen size: WIDTHxHEIGHT, such as 480x800");
+        }
+        if kept.iter().any(|seen| seen == size) {
+            bail!("{size} is named twice among the golden sizes");
+        }
+        kept.push(size.to_string());
+    }
+    if kept.is_empty() {
+        bail!("no golden sizes: name one at least, such as 480x800");
+    }
+    Ok(kept)
 }
 
 /// A board's name as the settings keep it, after checking it is one.

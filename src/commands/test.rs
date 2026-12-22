@@ -6,7 +6,7 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use clap::Args;
 
 use crate::commands::cargo_arguments::CargoArguments;
@@ -14,6 +14,8 @@ use crate::commands::exit_code;
 use crate::compile::CargoOptions;
 use crate::project::Project;
 use crate::report::footprint::Footprint;
+use crate::settings::files;
+use crate::settings::files::Layers;
 use crate::testing;
 use crate::testing::peaks::Selection;
 use crate::testing::request;
@@ -69,7 +71,8 @@ pub struct Arguments {
 }
 
 impl Arguments {
-    fn request(&self) -> Request {
+    /// What to ask the engine for, with `goldens`, the golden sizes.
+    fn request(&self, goldens: Vec<String>) -> Request {
         Request {
             mode: if self.standards {
                 Mode::Standards
@@ -82,6 +85,7 @@ impl Arguments {
             },
             walk: self.walk.clone(),
             sizes: self.sizes.clone(),
+            goldens,
             show: self.show,
             tolerance: self.tolerance,
         }
@@ -93,7 +97,11 @@ pub fn run(folder: &Path, arguments: &Arguments) -> Result<ExitCode> {
         bail!("--peaks measures the app in the folder: its ELF says where the heap is");
     }
     if !arguments.files.is_empty() {
-        let code = request::run_files(folder, &arguments.files, &arguments.request())?;
+        // A repository of several apps: the settings of the app in or above
+        // the folder, else the folder's own dsn.toml.
+        let root = Project::find(folder).map_or_else(|_| folder.to_path_buf(), |app| app.root);
+        let request = arguments.request(golden_sizes(&root)?);
+        let code = request::run_files(folder, &arguments.files, &request)?;
         return Ok(exit_code(code));
     }
     let project = Project::find(folder)?;
@@ -108,11 +116,24 @@ pub fn run(folder: &Path, arguments: &Arguments) -> Result<ExitCode> {
     if !image.is_file() {
         bail!("no {} yet: dsn build --test makes it", project.show(&image));
     }
-    let code = request::run(&project, &image, &arguments.request())?;
+    let request = arguments.request(golden_sizes(&project.root)?);
+    let code = request::run(&project, &image, &request)?;
     if arguments.open {
         tools::open_file(&project.build_dir().join("screens.html"))?;
     }
     Ok(exit_code(code))
+}
+
+/// The golden sizes (`test.goldens`): `root`'s dsn.toml, then the global
+/// settings.
+fn golden_sizes(root: &Path) -> Result<Vec<String>> {
+    let layers = Layers::load_at(Some(root), files::global_path()?)?;
+    layers.merged().test.golden_sizes().with_context(|| {
+        format!(
+            "test.goldens in {}",
+            layers.source("test.goldens").display()
+        )
+    })
 }
 
 /// `--peaks`: the walks on the release image, step by step.

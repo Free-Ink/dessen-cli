@@ -18,9 +18,9 @@ use std::path::Path;
 
 use crate::testing::engine::files::join;
 use crate::testing::engine::listing::{report_coverage, report_missed_coverage, report_standards};
-use crate::testing::engine::options::{GOLDEN_SIZE, Options};
+use crate::testing::engine::options::Options;
 use crate::testing::engine::walks::run_walks;
-use crate::testing::goldens::Goldens;
+use crate::testing::goldens::{Goldens, size_suffix};
 use crate::testing::spec::{Spec, read_spec};
 
 /// Runs one scenario file and reports on it; gives the walks it ran and how
@@ -31,7 +31,11 @@ fn run_spec(
     spec: &Spec,
     image: &str,
 ) -> std::io::Result<(usize, usize)> {
-    let mut goldens = Goldens::open(&spec.golden_root(), &spec.app);
+    let mut goldens: Vec<Goldens> = options
+        .goldens
+        .iter()
+        .map(|size| Goldens::open(&spec.golden_root(), &spec.app, size))
+        .collect();
     let mut found = run_walks(out, options, spec, image, &mut goldens)?;
     if options.standards {
         report_standards(out, spec, &found.broken)?;
@@ -44,24 +48,29 @@ fn run_spec(
     if spec.full_coverage {
         found.failed += report_missed_coverage(out, spec, &found.cover)?;
     }
-    let order = golden_walks(spec);
     let stamp = format!("dessen {}", options.version);
-    if !options.update && !goldens.drawn_by.is_empty() && goldens.drawn_by != stamp {
-        writeln!(
-            out,
-            "  note  {}: its goldens were drawn by {}; this is {stamp}",
-            spec.app, goldens.drawn_by
-        )?;
+    for kept in &mut goldens {
+        let order = golden_walks(spec, kept.size());
+        if !options.update && !kept.drawn_by.is_empty() && kept.drawn_by != stamp {
+            writeln!(
+                out,
+                "  note  {}{}: its goldens were drawn by {}; this is {stamp}",
+                spec.app,
+                size_suffix(kept.size()),
+                kept.drawn_by
+            )?;
+        }
+        kept.save(&order, options.update, &options.version)?;
     }
-    goldens.save(&order, options.update, &options.version)?;
     Ok((found.checked, found.failed))
 }
 
-/// The walks whose goldens a save of `spec`'s keeps, at the golden size: those
-/// of every scenario file beside it that names the same app, itself included,
-/// in the order of their file names, whether or not this run reads them. The
-/// files share one golden folder, so an update from one keeps the others'.
-pub fn golden_walks(spec: &Spec) -> Vec<String> {
+/// The walks whose goldens at `size` a save of `spec`'s keeps: those of every
+/// scenario file beside it that names the same app, itself included, that run
+/// at `size`, in the order of their file names, whether or not this run reads
+/// them. The files share one golden folder, so an update from one keeps the
+/// others'.
+pub fn golden_walks(spec: &Spec, size: &str) -> Vec<String> {
     let folder = Path::new(&spec.path)
         .parent()
         .filter(|folder| !folder.as_os_str().is_empty())
@@ -91,7 +100,7 @@ pub fn golden_walks(spec: &Spec) -> Vec<String> {
             continue;
         }
         for walk in &file.walks {
-            if walk.sizes.iter().any(|size| size == GOLDEN_SIZE) && !order.contains(&walk.name) {
+            if walk.sizes.iter().any(|walk_size| walk_size == size) && !order.contains(&walk.name) {
                 order.push(walk.name.clone());
             }
         }

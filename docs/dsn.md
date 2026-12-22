@@ -72,6 +72,9 @@ wifi = false
 [install]
 to = "/Volumes/READER"
 home = true
+
+[test]
+goldens = ["480x800", "552x768"]
 ```
 
 | Key | What |
@@ -84,6 +87,7 @@ home = true
 | `install.to` | The card's folder as mounted, for `dsn install` (need not be mounted when set) |
 | `install.home` | `true`: `dsn install` makes the app the Home screen; off when unset |
 | `install.eject` | `false`: `dsn install` leaves the card mounted; on when unset |
+| `test.goldens` | The screen sizes `dsn test` keeps goldens at (`dsn config set test.goldens 480x800,552x768`); 480x800 alone when unset. See [scenarios.md](scenarios.md#goldens-at-more-sizes) |
 
 `dsn doctor` says what it found, and where.
 
@@ -164,9 +168,11 @@ and what to do about it:
 - **Screen tests:**
   - Every scenario file parses.
   - Its `manifest =` file exists.
-  - Every walk run at 480x800 has a golden.
+  - Every walk run at a golden size (480x800, or `test.goldens`) has a
+    golden there.
   - No golden belongs to a walk that is gone from every scenario file of
-    the app (files beside each other that name one app share its goldens).
+    the app (files beside each other that name one app share its goldens),
+    at each golden size.
 - **Link settings:** `.cargo/config.toml` links with `dessen.ld`, and its
   `APP_MEM` is at most 64 KB; for an app that `requires` `psram`, at most
   what a PSRAM board gives an app (4 MB). Where `APP_MEM` is set twice, the
@@ -462,8 +468,15 @@ tests = "checks"
 - `--coverage`: list what the checks name of what each screen reports.
 - `--peaks`: measure the heap and stack each step of each walk uses (below).
 
-Every run writes `build/screens.html`: each walk's golden, its pictures at the
-other sizes, and what changed, with the log under them. `--open` opens it.
+Every run writes `build/screens.html`: each walk's golden at each golden
+size, its pictures at the other sizes, and what changed, with the log under
+them. `--open` opens it.
+
+The golden sizes are `test.goldens` in the settings ([Settings](#settings)):
+the app's `dsn.toml`, then the global file. With scenario files named, they
+are those of the app in or above the folder (`--app`), else of that folder's
+own `dsn.toml` or `.dsn.toml`: a repository of several apps keeps the key in
+its root and runs `dsn test --app . …` there.
 
 ### Heap and stack per step: --peaks
 

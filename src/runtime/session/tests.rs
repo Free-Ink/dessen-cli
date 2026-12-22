@@ -4,7 +4,7 @@ use crate::runtime::session::pixels;
 use crate::runtime::version;
 
 /// One session at a time in a process: the tests that open one take turns.
-fn one_at_a_time() -> MutexGuard<'static, ()> {
+pub(crate) fn one_at_a_time() -> MutexGuard<'static, ()> {
     static TURN: Mutex<()> = Mutex::new(());
     TURN.lock().unwrap_or_else(PoisonError::into_inner)
 }
@@ -52,7 +52,7 @@ fn the_storage_root_gives_the_shelf() {
 }
 
 /// RV32IM instructions, for the hand-made images below.
-mod encode {
+pub(crate) mod encode {
     pub fn add_immediate(target: u32, source: u32, value: i32) -> u32 {
         (value.cast_unsigned() & 0xfff) << 20 | source << 15 | target << 7 | 0x13
     }

@@ -106,6 +106,57 @@ fn install_keeps_a_card_that_need_not_be_mounted() {
 }
 
 #[test]
+fn golden_sizes_are_480x800_until_the_test_table_names_others() {
+    assert_eq!(
+        Settings::default().test.golden_sizes().unwrap(),
+        ["480x800"]
+    );
+    let read: Settings = toml::from_str("[test]\ngoldens = [\"480x800\", \"552x768\"]\n").unwrap();
+    assert_eq!(read.test.golden_sizes().unwrap(), ["480x800", "552x768"]);
+    assert_eq!(
+        read.entries(),
+        [("test.goldens".to_string(), "480x800,552x768".to_string())]
+    );
+    assert!(toml::from_str::<Settings>("[test]\ngolden = [\"480x800\"]\n").is_err());
+    let wrong: Settings = toml::from_str("[test]\ngoldens = [\"552by768\"]\n").unwrap();
+    let error = wrong.test.golden_sizes().unwrap_err().to_string();
+    assert!(
+        error.starts_with("\"552by768\" is not a screen size"),
+        "{error}"
+    );
+    let none: Settings = toml::from_str("[test]\ngoldens = []\n").unwrap();
+    assert!(none.test.golden_sizes().is_err());
+}
+
+#[test]
+fn dsn_config_sets_the_golden_sizes() {
+    let mut app = Settings::default();
+    app.set("test.goldens", "480x800, 552x768").unwrap();
+    assert_eq!(
+        app.test.goldens.as_deref(),
+        Some(&["480x800".to_string(), "552x768".to_string()][..])
+    );
+    let text = toml::to_string(&app).unwrap();
+    assert_eq!(text, "[test]\ngoldens = [\"480x800\", \"552x768\"]\n");
+    assert_eq!(toml::from_str::<Settings>(&text).unwrap(), app);
+    let twice = app.set("test.goldens", "552x768,552x768").unwrap_err();
+    assert_eq!(
+        twice.to_string(),
+        "552x768 is named twice among the golden sizes"
+    );
+    assert!(app.set("test.goldens", "").is_err());
+    assert!(app.set("test.goldens", "480x800,wide").is_err());
+    assert_eq!(app.test.golden_sizes().unwrap(), ["480x800", "552x768"]);
+    let mut merged = Settings::default();
+    merged.set("test.goldens", "800x480").unwrap();
+    merged.overlay(&app);
+    assert_eq!(merged.test.golden_sizes().unwrap(), ["480x800", "552x768"]);
+    app.unset("test.goldens").unwrap();
+    assert!(app.unset("test.goldens").is_err());
+    assert_eq!(toml::to_string(&app).unwrap(), "");
+}
+
+#[test]
 fn reads_back_what_it_writes() {
     let mut settings = Settings::default();
     settings.set("emulator", ".").unwrap();
@@ -197,6 +248,30 @@ mod files {
         assert_eq!(merged.run.board.as_deref(), Some("x3"));
         assert_eq!(layers.source("firmware.x4pro"), app.join(".dsn.toml"));
         assert_eq!(layers.source("firmware.x3"), global);
+    }
+
+    /// `dsn test` with scenario files named reads the folder's dsn.toml,
+    /// app or not (a repository of several apps), before the global file.
+    #[test]
+    fn the_golden_sizes_come_from_the_folders_file() {
+        let home = scratch("goldens");
+        let repository = home.join("apps");
+        fs::create_dir_all(&repository).unwrap();
+        let global = home.join("config.toml");
+        fs::write(&global, "[test]\ngoldens = [\"800x480\"]\n").unwrap();
+        let layers = Layers::load_at(Some(&repository), global.clone()).unwrap();
+        assert_eq!(layers.merged().test.golden_sizes().unwrap(), ["800x480"]);
+        fs::write(
+            repository.join("dsn.toml"),
+            "[test]\ngoldens = [\"480x800\", \"552x768\"]\n",
+        )
+        .unwrap();
+        let layers = Layers::load_at(Some(&repository), global).unwrap();
+        assert_eq!(
+            layers.merged().test.golden_sizes().unwrap(),
+            ["480x800", "552x768"]
+        );
+        assert_eq!(layers.source("test.goldens"), repository.join("dsn.toml"));
     }
 
     #[test]
