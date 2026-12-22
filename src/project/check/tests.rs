@@ -2,19 +2,162 @@ use crate::findings::{Findings, Level};
 use crate::project::Project;
 use crate::project::check::cargo::cargo;
 use crate::project::check::image::image;
-use crate::project::check::linking::{defined, inlines, link_settings};
+use crate::project::check::linking::{defined, inlines, link_settings, rustflags};
 use crate::project::check::menu_entry::manifest_file;
 use crate::project::check::toolchain::toolchain;
 
+const TARGET: &str = "riscv32im-unknown-none-elf";
+
+/// A folder of its own under the system's temporary one, empty.
+fn scratch(name: &str) -> std::path::PathBuf {
+    let folder = std::env::temp_dir().join(format!("dsn-check-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).expect("a folder");
+    folder
+}
+
+/// `config` written as the config file `file`, and the flags cargo gives the
+/// target from it.
+fn flags_of(folder: &std::path::Path, config: &str) -> Vec<super::linking::Flag> {
+    let file = folder.join("config.toml");
+    std::fs::write(&file, config).expect("written");
+    rustflags(&[file], TARGET)
+}
+
 #[test]
 fn reads_defined_symbols() {
-    let config = r#"rustflags = ["-C", "link-arg=--defsym=APP_MEM=65536", "-C", "link-arg=--defsym=APP_STACK=0x2000"]"#;
-    assert_eq!(defined(config, "APP_MEM"), Some(65_536));
-    assert_eq!(defined(config, "APP_STACK"), Some(0x2000));
-    assert_eq!(defined(config, "APP_HEAP"), None);
-    let twice = "\"link-arg=--defsym=APP_MEM=65536\"\n[target.'cfg(target_arch = \"riscv32\")']\n\
-                 rustflags = [\"-C\", \"link-arg=--defsym=APP_MEM=163840\"]";
-    assert_eq!(defined(twice, "APP_MEM"), Some(163_840), "the largest");
+    let folder = scratch("defined");
+    let flags = flags_of(
+        &folder,
+        "[target.riscv32im-unknown-none-elf]\nrustflags = [\"-C\", \"link-arg=--defsym=APP_MEM=65536\", \
+         \"-C\", \"link-arg=--defsym=APP_STACK=0x2000\"]\n",
+    );
+    let value = |name: &str| defined(&flags, name).map(|(value, _)| value);
+    assert_eq!(value("APP_MEM"), Some(65_536));
+    assert_eq!(value("APP_STACK"), Some(0x2000));
+    assert_eq!(value("APP_HEAP"), None);
+    let twice = flags_of(
+        &folder,
+        "[target.riscv32im-unknown-none-elf]\nrustflags = [\"-C\", \"link-arg=--defsym=APP_MEM=163840\", \
+         \"-C\", \"link-arg=--defsym=APP_MEM=65536\"]\n",
+    );
+    assert_eq!(
+        defined(&twice, "APP_MEM").map(|(value, _)| value),
+        Some(65_536),
+        "the last, as lld keeps"
+    );
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// cargo's rustflags for a target: its own table's and every cfg table's,
+/// a string split at spaces; `[build]`'s only when no file has a target's;
+/// another target's never.
+#[test]
+fn reads_rustflags_as_cargo_does() {
+    let folder = scratch("rustflags");
+    // Sorted: cargo gives no order to one file's tables.
+    let texts = |config: &str| -> Vec<String> {
+        let mut texts: Vec<String> = flags_of(&folder, config)
+            .into_iter()
+            .map(|flag| flag.text)
+            .collect();
+        texts.sort();
+        texts
+    };
+    assert_eq!(
+        texts(
+            "[build]\nrustflags = [\"-C\", \"opt\"]\n\
+             [target.riscv32im-unknown-none-elf]\nrustflags = \"-C link-arg=-Tdessen.ld\"\n\
+             [target.'cfg(target_arch = \"riscv32\")']\nrustflags = [\"--cfg\", \"demo\"]\n\
+             [target.x86_64-unknown-linux-gnu]\nrustflags = [\"other\"]\n"
+        ),
+        ["--cfg", "-C", "demo", "link-arg=-Tdessen.ld"]
+    );
+    assert_eq!(
+        texts("[build]\nrustflags = [\"-C\", \"opt\"]\n"),
+        ["-C", "opt"]
+    );
+    assert_eq!(
+        texts("# rustflags = [\"-C\", \"link-arg=-Tdessen.ld\"]\n"),
+        Vec::<String>::new(),
+        "a comment sets nothing"
+    );
+    assert_eq!(texts("not toml ["), Vec::<String>::new());
+    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// An app in a workspace: the workspace's config links with dessen.ld, the
+/// app's own adds flags, and cargo joins the two, the app's last.
+#[test]
+fn reads_the_workspaces_config_and_the_apps_own() {
+    let workspace = scratch("workspace");
+    let app = workspace.join("demo");
+    std::fs::create_dir_all(workspace.join(".cargo")).expect("a folder");
+    std::fs::create_dir_all(app.join(".cargo")).expect("a folder");
+    let write = |path: std::path::PathBuf, text: &str| std::fs::write(path, text).expect("written");
+    write(
+        workspace.join(".cargo/config.toml"),
+        "[target.riscv32im-unknown-none-elf]\nrustflags = [\"-C\", \"link-arg=-Tdessen.ld\", \
+         \"-C\", \"link-arg=--defsym=APP_MEM=65536\"]\n",
+    );
+    write(
+        app.join("Cargo.toml"),
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n\n[dependencies]\nxpui = \"0.2\"\n",
+    );
+    let findings = |own: &str, manifest: &str| -> Vec<(Level, String)> {
+        write(app.join(".cargo/config.toml"), own);
+        write(app.join("app.json"), manifest);
+        let mut findings = Findings::default();
+        link_settings(&Project::find(&app).expect("an app"), &mut findings);
+        findings
+            .list
+            .into_iter()
+            .map(|finding| (finding.level, finding.message))
+            .collect()
+    };
+    let workspace_config = workspace.join(".cargo/config.toml").display().to_string();
+    let plain = "{ \"title\": \"Demo\" }";
+    let psram = "{ \"title\": \"Demo\", \"requires\": [\"psram\"] }";
+    let inline = "[target.riscv32im-unknown-none-elf]\nrustflags = [\"-C\", \"llvm-args=-inline-threshold=23\"]\n";
+    assert_eq!(
+        findings(inline, plain),
+        [(
+            Level::Good,
+            format!("{workspace_config}: links with dessen.ld")
+        )],
+        "the link script from the workspace, the threshold from the app"
+    );
+    let more = "[target.riscv32im-unknown-none-elf]\nrustflags = [\"-C\", \"llvm-args=-inline-threshold=23\", \
+                \"-C\", \"link-arg=--defsym=APP_MEM=131072\"]\n";
+    assert_eq!(
+        findings(more, psram),
+        [(
+            Level::Good,
+            format!("{workspace_config}: links with dessen.ld")
+        )],
+        "the app's APP_MEM comes last and wins"
+    );
+    assert_eq!(
+        findings(more, plain),
+        [(
+            Level::Error,
+            ".cargo/config.toml: APP_MEM is 131072, more than 65536".to_string()
+        )],
+        "named in the app's own file"
+    );
+    write(
+        workspace.join(".cargo/config.toml"),
+        "[target.riscv32im-unknown-none-elf]\nrustflags = [\"-C\", \"link-arg=--defsym=APP_MEM=65536\"]\n",
+    );
+    assert_eq!(
+        findings(inline, plain),
+        [(
+            Level::Error,
+            ".cargo/config.toml does not link with dessen.ld".to_string()
+        )],
+        "no file has the link script"
+    );
+    let _ = std::fs::remove_dir_all(&workspace);
 }
 
 /// An app that requires psram may link past 64 KB, within what a PSRAM board
@@ -31,7 +174,7 @@ fn an_app_that_requires_psram_links_past_64_kb() {
     .expect("written");
     std::fs::write(
         folder.join(".cargo/config.toml"),
-        "rustflags = [\"-C\", \"link-arg=-Tdessen.ld\", \"-C\", \"link-arg=--defsym=APP_MEM=163840\"]\n",
+        "[build]\nrustflags = [\"-C\", \"link-arg=-Tdessen.ld\", \"-C\", \"link-arg=--defsym=APP_MEM=163840\"]\n",
     )
     .expect("written");
     let errors = |manifest: &str| {
@@ -87,13 +230,20 @@ fn the_manifest_repeats_the_packages_version() {
 
 #[test]
 fn reads_the_inline_threshold_outside_comments() {
-    assert!(inlines(
-        r#"rustflags = ["-C", "llvm-args=-inline-threshold=23"]"#
-    ));
-    assert!(!inlines(
-        "# \"-C\", \"llvm-args=-inline-threshold=23\",\nrustflags = []"
-    ));
-    assert!(!inlines(r#"rustflags = ["-C", "link-arg=--icf=all"]"#));
+    let folder = scratch("inlines");
+    assert!(inlines(&flags_of(
+        &folder,
+        "[build]\nrustflags = [\"-C\", \"llvm-args=-inline-threshold=23\"]\n"
+    )));
+    assert!(!inlines(&flags_of(
+        &folder,
+        "[build]\n# \"-C\", \"llvm-args=-inline-threshold=23\",\nrustflags = []\n"
+    )));
+    assert!(!inlines(&flags_of(
+        &folder,
+        "[build]\nrustflags = [\"-C\", \"link-arg=--icf=all\"]\n"
+    )));
+    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]

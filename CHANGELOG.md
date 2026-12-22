@@ -6,6 +6,13 @@ GitHub release takes its section as its notes.
 
 ## v0.2.1
 
+- `dsn check` reads every `.cargo/config.toml` cargo reads, from the
+  app's folder up, not only the nearest. An app whose own config adds
+  flags to its workspace's no longer fails with "does not link with
+  dessen.ld".
+- `dsn test`'s test build may ask for 1 MB, as the desktop gives (it was
+  128 KB), so an app that requires PSRAM builds with the `inspect` feature.
+
 - `dsn run` runs apps already built, with no project and no build: an app
   made with Zig, C or Rust without xpui, or by dessen-apps' `make sd`. Run
   it in the app's folder (its `app.bin` and `manifest.json`, and any files
