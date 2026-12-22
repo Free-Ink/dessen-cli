@@ -318,7 +318,7 @@ The action does three things:
   default) and the FreeInk SDK commit that dessen pins.
 - **Checks, builds and tests the app:** `dsn check`, then `dsn build --test`:
   the app's release build (held to the memory it asks for, 64 KB by default)
-  and its test build (the `inspect` feature, 128 KB allowed on the desktop,
+  and its test build (the `inspect` feature, 1 MB allowed on the desktop,
   and dessen's whole panic message),
   with the app's own `rust-toolchain.toml`. Then `dsn test` runs every walk
   in `tests/*.scenarios`.

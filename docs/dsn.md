@@ -446,7 +446,7 @@ more than the ceiling or its heap or stack is too tight.
 
 ## dsn test
 
-Builds the test image (the `inspect` feature on, 128 KB allowed, and
+Builds the test image (the `inspect` feature on, 1 MB allowed, and
 `--cfg dessen_panic_message`, so a walk whose app panics says the message
 and where: `app panicked: index out of bounds: the len is 3 but the index
 is 7 at src/main.rs:28:16`) and runs every walk in `tests/*.scenarios` on

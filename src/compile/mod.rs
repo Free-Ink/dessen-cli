@@ -16,9 +16,9 @@ use crate::image::header::Header;
 use crate::project::Project;
 use crate::tools;
 
-/// The memory the test build may ask for: the `inspect` feature makes it
-/// bigger, and it only ever runs on the desktop.
-const TEST_MEMORY: u32 = 128 * 1024;
+/// The memory the test build may ask for: the 1 MB the desktop gives an
+/// app. The `inspect` feature makes it bigger, and it only runs there.
+const TEST_MEMORY: u32 = 1024 * 1024;
 
 /// The feature that makes every xpui component report what it is, for the
 /// screen tests' checks.
