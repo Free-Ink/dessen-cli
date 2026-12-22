@@ -21,11 +21,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: aarch64-apple-darwin, os: macos-latest }
-          - { target: x86_64-apple-darwin, os: macos-latest }
+          # Both Macs on one arm64 runner, the Intel one cross-compiled: a
+          # release waits for one macOS runner, not two (arm64 runners can
+          # go unassigned for the whole 15 minutes when GitHub is short).
+          - { name: macos, targets: "aarch64-apple-darwin x86_64-apple-darwin", os: macos-latest }
           # The oldest Ubuntu GitHub runs: the binary needs its glibc or newer.
-          - { target: x86_64-unknown-linux-gnu, os: ubuntu-22.04 }
-          - { target: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm }
+          - { name: linux-x86_64, targets: x86_64-unknown-linux-gnu, os: ubuntu-22.04 }
+          - { name: linux-aarch64, targets: aarch64-unknown-linux-gnu, os: ubuntu-22.04-arm }
+    name: build (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -47,14 +50,17 @@ jobs:
           ref: ${{ steps.sdk.outputs.sha }}
           path: vendor/freeink-sdk
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-      - run: cargo build --release --locked --target ${{ matrix.target }}
-      - run: tar -czf dsn-${{ matrix.target }}.tar.gz -C target/${{ matrix.target }}/release dsn -C "$GITHUB_WORKSPACE" LICENSE
+      - name: Build
+        run: |
+          rustup target add ${{ matrix.targets }}
+          for target in ${{ matrix.targets }}; do
+            cargo build --release --locked --target "$target"
+            tar -czf "dsn-$target.tar.gz" -C "target/$target/release" dsn -C "$GITHUB_WORKSPACE" LICENSE
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: dsn-${{ matrix.target }}
-          path: dsn-${{ matrix.target }}.tar.gz
+          name: dsn-${{ matrix.name }}
+          path: dsn-*.tar.gz
 
   release:
     needs: build
