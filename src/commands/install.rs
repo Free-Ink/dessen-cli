@@ -15,6 +15,7 @@ use crate::commands::run::pick_board;
 use crate::compile;
 use crate::compile::{CargoOptions, card_folder};
 use crate::emulator::Board;
+use crate::emulator::apps::built_at;
 use crate::emulator::card::home_app::with_home_app;
 use crate::flash::device::wait_for_reader;
 use crate::install::{built_apps, eject, install, pick_card};
@@ -23,11 +24,19 @@ use crate::project::{Project, manifest};
 use crate::settings::files::Layers;
 
 #[derive(Args)]
+#[command(after_help = "\
+Examples:
+  dsn install                          build the app here, then install it
+  dsn install .                        the app already built in this folder (app.bin and manifest.json)
+  dsn install build/sd/plugins/home    an app already built, made with no Cargo.toml (make sd, Zig, C)
+  dsn install build/sd/plugins         every app already built in that folder")]
 #[allow(clippy::struct_excessive_bools, reason = "each is a command-line flag")]
 pub struct Arguments {
-    /// Built apps to install as they are, instead of building this one: an app's
-    /// folder (its app.bin and manifest.json, as dsn build leaves it in
-    /// build/plugin/), or a folder of them, as a card's plugins/ folder
+    /// Apps already built, to install as they are with nothing built and no
+    /// Cargo.toml needed: an app's folder (its app.bin and manifest.json, as
+    /// make sd or dsn build leave it), or a folder of them, as a card's
+    /// plugins/. Name the current folder with `.`; with none named, dsn
+    /// builds the app here
     #[arg(value_name = "BUILT")]
     built: Vec<PathBuf>,
     /// The card's folder, as mounted (default: the settings' install.to, else the one
@@ -110,7 +119,20 @@ fn build(
     board: Option<Board>,
     to: Option<&Path>,
 ) -> Result<Apps> {
-    let project = Project::find(folder)?;
+    let project = Project::find(folder).map_err(|problem| match built_at(folder) {
+        Ok(Some(apps)) => {
+            let (what, as_they_are) = match apps.len() {
+                1 => ("an app".to_string(), "it as it is"),
+                count => (format!("{count} apps"), "them as they are"),
+            };
+            anyhow::anyhow!(
+                "no Cargo.toml to build here, but {folder} holds {what} already built: \
+                 `dsn install {folder}` installs {as_they_are}",
+                folder = folder.display(),
+            )
+        }
+        _ => problem,
+    })?;
     manifest::require_valid(&project)?;
     check_requires(&project.manifest, board)?;
     let card = pick_card(to)?;

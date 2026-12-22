@@ -747,6 +747,7 @@ dsn install --to /Volumes/READER --home
 dsn config set install.to /Volumes/READER   # then dsn install alone
 dsn install --board x3 --monitor            # check requires for the X3; then its log
 dsn install ~/Downloads/word-game           # an app built elsewhere, as it was sent
+dsn install .                               # in an app's folder already built: as it is
 dsn install sd/plugins --board x4pro        # every built app in a folder
 ```
 
@@ -783,7 +784,10 @@ and `manifest.json` (and any files beside them), as `dsn build` leaves it
 in `build/plugin/<app>/`; or a folder of them, as a card's `plugins/`. An
 app goes to `/plugins/<folder's name>/`. Every app's manifest and
 `requires` are checked before any is copied, so one the reader would
-refuse leaves the card as it was. `--home` takes one app.
+refuse leaves the card as it was. `--home` takes one app. The folders must
+be named, the current one as `.`: with none, `dsn install` builds the app
+here, and in a folder with no `Cargo.toml` that holds apps already built
+it says so and names the command (`dsn install .`).
 
 ## dsn changelog
 
