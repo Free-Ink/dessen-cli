@@ -3,6 +3,8 @@
 use std::io::Write;
 use std::path::Path;
 
+use serde::{Deserialize, Serialize};
+
 use crate::testing::checks::Size;
 use crate::testing::engine::drive::drive;
 use crate::testing::engine::files::{TempDir, join, write_file};
@@ -17,9 +19,12 @@ use crate::testing::player::PlayConfig;
 use crate::testing::spec::lines::parse_size;
 use crate::testing::spec::{Spec, Walk};
 use crate::testing::trace::Run;
+use crate::testing::workers::{Job, in_order};
 
 /// Runs every walk of a scenario file at each of its sizes, printing what
-/// failed (not with --standards or --coverage, which only gather).
+/// failed (not with --standards or --coverage, which only gather). With
+/// `jobs` above one, the walks run side by side, each in a copy of dsn, and
+/// are taken in order.
 pub(super) fn run_walks(
     out: &mut dyn Write,
     options: &Options,
@@ -31,45 +36,71 @@ pub(super) fn run_walks(
     // What each walk reported and named, merged per screen once every walk
     // has drawn: a first run knows only then which walks share a screen.
     let mut by_walk = Cover::new();
-    for walk in &spec.walks {
+    let mut picked = Vec::new();
+    for (index, walk) in spec.walks.iter().enumerate() {
         for size in &walk.sizes {
-            if !selected(options, spec, walk, size) {
-                continue;
+            if selected(options, spec, walk, size) {
+                picked.push((index, size.clone()));
             }
-            found.checked += 1;
-            let label = format!("{}/{}@{size}", spec.app, walk.name);
-            let outcome = check_walk(out, options, spec, walk, image, size, goldens);
-            let walked = by_walk
-                .entry((size.clone(), walk.name.clone()))
-                .or_default();
-            walked.0.extend(outcome.reported.iter().cloned());
-            walked.1.extend(outcome.named.iter().cloned());
-            if options.standards {
-                for problem in &outcome.problems {
-                    found
-                        .broken
-                        .entry(rule_of(problem))
-                        .or_default()
-                        .push(label.clone());
-                }
-                continue;
-            }
-            if options.coverage {
-                continue;
-            }
-            for note in &outcome.notes {
-                writeln!(out, "  note  {label}: {note}")?;
-            }
-            if !outcome.problems.is_empty() {
-                found.failed += 1;
-                writeln!(out, "  FAIL  {label}")?;
-                for problem in &outcome.problems {
-                    writeln!(out, "        {problem}")?;
-                }
-            }
-            out.flush()?;
         }
     }
+    let jobs: Vec<Job> = picked
+        .iter()
+        .map(|(walk, size)| Job::Walk {
+            options: options.clone(),
+            spec: spec.path.clone(),
+            walk: *walk,
+            image: image.to_string(),
+            size: size.clone(),
+        })
+        .collect();
+    let here = |index: usize| {
+        let (walk, size) = &picked[index];
+        Ok(walk_and_check(
+            options,
+            spec,
+            &spec.walks[*walk],
+            image,
+            size,
+        ))
+    };
+    in_order(&jobs, options.jobs, here, |index, walked| {
+        let (walk, size) = &picked[index];
+        let walk = &spec.walks[*walk];
+        found.checked += 1;
+        let label = format!("{}/{}@{size}", spec.app, walk.name);
+        let walked = walked.unwrap_or_else(Walked::failed);
+        let outcome = check_walk(out, options, spec, walk, size, goldens, walked);
+        let walked = by_walk
+            .entry((size.clone(), walk.name.clone()))
+            .or_default();
+        walked.0.extend(outcome.reported.iter().cloned());
+        walked.1.extend(outcome.named.iter().cloned());
+        if options.standards {
+            for problem in &outcome.problems {
+                found
+                    .broken
+                    .entry(rule_of(problem))
+                    .or_default()
+                    .push(label.clone());
+            }
+            return Ok(());
+        }
+        if options.coverage {
+            return Ok(());
+        }
+        for note in &outcome.notes {
+            writeln!(out, "  note  {label}: {note}")?;
+        }
+        if !outcome.problems.is_empty() {
+            found.failed += 1;
+            writeln!(out, "  FAIL  {label}")?;
+            for problem in &outcome.problems {
+                writeln!(out, "        {problem}")?;
+            }
+        }
+        out.flush()
+    })?;
     for ((size, walk), (reported, named)) in by_walk {
         let name = screen_name(goldens, &size, &walk);
         let screen = found.cover.entry((size, name)).or_default();
@@ -111,31 +142,46 @@ pub(super) fn selected(options: &Options, spec: &Spec, walk: &Walk, size: &str) 
     !(options.coverage && options.sizes.is_empty() && !counted)
 }
 
-/// One walk at one size: the live checks, the standards, and at a golden
-/// size the comparison with its golden there. With --standards it checks every
-/// standard and compares nothing.
-pub(super) fn check_walk(
-    out: &mut dyn Write,
+/// What a walk at a size gave before its golden: what the live checks
+/// found, its last screen (a run with only its last frame; none when there
+/// is nothing to compare), and its trace as --show prints it.
+#[derive(Default, Serialize, Deserialize)]
+pub struct Walked {
+    outcome: Outcome,
+    screen: Option<Run>,
+    shown: Option<String>,
+}
+
+impl Walked {
+    /// A walk that could not run.
+    fn failed(problem: String) -> Self {
+        let mut walked = Walked::default();
+        walked
+            .outcome
+            .problems
+            .push(if problem.starts_with("unreadable") {
+                problem
+            } else {
+                format!("could not walk: {problem}")
+            });
+        walked
+    }
+}
+
+/// One walk at one size, run and given the live checks and the standards.
+/// With --standards it checks every standard.
+pub(super) fn walk_and_check(
     options: &Options,
     spec: &Spec,
     walk: &Walk,
     image: &str,
     size: &str,
-    goldens: &mut [Goldens],
-) -> Outcome {
-    let mut outcome = Outcome::default();
-    let dimensions = parse_size(size).unwrap_or((0, 0));
-    let (result, again) = match walk_runs(options, spec, walk, image, dimensions) {
+) -> Walked {
+    let (result, again) = match walk_runs(options, spec, walk, image, size) {
         Ok(runs) => runs,
-        Err(error) => {
-            outcome.problems.push(if error.starts_with("unreadable") {
-                error
-            } else {
-                format!("could not walk: {error}")
-            });
-            return outcome;
-        }
+        Err(error) => return Walked::failed(error),
     };
+    let mut outcome = Outcome::default();
     live_checks(
         options,
         spec,
@@ -146,11 +192,44 @@ pub(super) fn check_walk(
         &mut outcome,
     );
     if options.standards || options.coverage || result.png.is_empty() {
-        return outcome;
+        return Walked {
+            outcome,
+            ..Walked::default()
+        };
     }
+    let shown = options.show.then(|| trace_text(spec, walk, size, &result));
+    let screen = Run {
+        frames: result.frames.last().cloned().into_iter().collect(),
+        ..result
+    };
+    Walked {
+        outcome,
+        screen: Some(screen),
+        shown,
+    }
+}
 
-    if options.show {
-        let _ = out.write_all(trace_text(spec, walk, size, &result).as_bytes());
+/// What a walk gave, then at a golden size the comparison with its golden
+/// there (not with --standards or --coverage, which compare nothing).
+fn check_walk(
+    out: &mut dyn Write,
+    options: &Options,
+    spec: &Spec,
+    walk: &Walk,
+    size: &str,
+    goldens: &mut [Goldens],
+    walked: Walked,
+) -> Outcome {
+    let Walked {
+        mut outcome,
+        screen,
+        shown,
+    } = walked;
+    let Some(result) = screen else {
+        return outcome;
+    };
+    if let Some(text) = shown {
+        let _ = out.write_all(text.as_bytes());
     }
     let Some(last) = result.frames.last() else {
         return outcome;
@@ -171,18 +250,20 @@ pub(super) fn check_walk(
 }
 
 /// Runs a walk at a size, and a second time, on a fresh copy of its storage,
-/// to see it draws the same (not with --standards).
+/// to see it draws the same: at the golden sizes only, and not with
+/// --standards.
 pub(super) fn walk_runs(
     options: &Options,
     spec: &Spec,
     walk: &Walk,
     image: &str,
-    size: Size,
+    size: &str,
 ) -> Result<(Run, Option<Run>), String> {
+    let dimensions: Size = parse_size(size).unwrap_or((0, 0));
     let mut config = PlayConfig {
         image: image.to_string(),
-        width: size.0,
-        height: size.1,
+        width: dimensions.0,
+        height: dimensions.1,
         board: walk.board.clone(),
         covers: walk.covers,
         manifest: (!spec.manifest.is_empty()).then(|| join(&options.root, &spec.manifest)),
@@ -192,13 +273,14 @@ pub(super) fn walk_runs(
     let base = Path::new(&spec.path).parent().unwrap_or(Path::new("."));
     (config.fs_root, config.net_root) =
         storage(&walk.fs, &walk.net, base, &scratch.path().join("first"))?;
-    let result = drive(&config, &walk.events, size)?;
-    let again = if options.standards {
-        None
-    } else {
+    let result = drive(&config, &walk.events, dimensions)?;
+    let again = !options.standards && options.goldens.iter().any(|golden| golden == size);
+    let again = if again {
         (config.fs_root, config.net_root) =
             storage(&walk.fs, &walk.net, base, &scratch.path().join("again"))?;
-        Some(drive(&config, &walk.events, size)?)
+        Some(drive(&config, &walk.events, dimensions)?)
+    } else {
+        None
     };
     Ok((result, again))
 }

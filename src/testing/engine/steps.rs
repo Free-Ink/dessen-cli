@@ -8,7 +8,7 @@ use std::path::Path;
 
 use crate::runtime::options::Paint;
 use crate::testing::checks::Size;
-use crate::testing::engine::drive::{point_event, snapshot_run, tap_on_label};
+use crate::testing::engine::drive::{point_event, screen_run, tap_on_label};
 use crate::testing::engine::files::{TempDir, join};
 use crate::testing::engine::numbers::coordinate;
 use crate::testing::fixtures::storage;
@@ -19,8 +19,9 @@ use crate::testing::trace::Run;
 
 /// One step of a walk: the event as the scenario file writes it (`start`
 /// for what the app does before the first one), what it used, the trace up
-/// to its end, and the title its bar reports on the test image (whole, where
-/// the release image may draw it cut short).
+/// to its end with only its last frame (the screen it ended on), and the
+/// title its bar reports on the test image (whole, where the release image
+/// may draw it cut short).
 pub struct Step {
     pub event: String,
     pub used: StepUse,
@@ -101,7 +102,7 @@ pub fn walk_steps(
 fn labelled(config: &PlayConfig, events: &[String], size: Size) -> Result<Labelled, String> {
     let mut player = Player::start(config)?;
     let title = |player: &Player| -> Result<Option<String>, String> {
-        Ok(reported_title(&snapshot_run(player, Vec::new())?))
+        Ok(reported_title(&screen_run(player)?))
     };
     let mut texts = Vec::new();
     let mut titles = vec![title(&player)?];
@@ -127,7 +128,7 @@ fn measured(player: &mut Player, event: &str, title: Option<String>) -> Result<S
     Ok(Step {
         event: event.to_string(),
         used,
-        run: snapshot_run(player, Vec::new())?,
+        run: screen_run(player)?,
         title,
     })
 }

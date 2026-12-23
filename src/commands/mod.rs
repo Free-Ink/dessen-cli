@@ -42,6 +42,7 @@ pub fn dispatch(cli: Cli) -> Result<ExitCode> {
         Command::Changelog(arguments) => changelog::run(&folder, arguments),
         Command::CheckUpdate => check_update::run(),
         Command::SelfUpdate(arguments) => self_update::run(&arguments),
+        Command::Worker => Ok(crate::testing::workers::serve()),
     }
 }
 

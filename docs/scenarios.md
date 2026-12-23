@@ -13,8 +13,9 @@ the walk has reached when the tap comes. At every size:
 - every frame keeps the [rules every screen keeps](#rules-every-screen-keeps-and-the-screen-standards);
 - the screen it ends on meets the app's standards and its [checks](#checks-what-is-where).
 
-Every walk runs twice, the second time on a fresh copy of its storage, and
-must draw the same picture both times (standard 9).
+At the golden sizes (`test.goldens`, else 480x800) every walk runs twice,
+the second time on a fresh copy of its storage, and must draw the same
+picture both times (standard 9).
 
 ## An app's folder
 

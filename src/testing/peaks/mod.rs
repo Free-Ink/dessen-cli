@@ -3,6 +3,7 @@
 //! step's heap, stack and instructions are its own. Steps are grouped by the
 //! screen they end on, named by its bar's title.
 
+mod cache;
 mod progress;
 pub mod screens;
 pub mod text;
@@ -10,19 +11,21 @@ pub mod text;
 use std::path::Path;
 
 use anyhow::{Result, bail};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::project::Project;
 use crate::report::footprint::Footprint;
 use crate::report::peaks::{heap_room, paint};
+use crate::runtime::options::Paint;
 use crate::testing::engine::steps::{Images, Step, walk_steps};
 use crate::testing::peaks::progress::Progress;
 use crate::testing::peaks::screens::screen_title;
 use crate::testing::spec::lines::parse_size;
-use crate::testing::spec::read_spec;
+use crate::testing::spec::{Spec, Walk, read_spec};
+use crate::testing::workers::{self, Job, in_order};
 
 /// What every walk used, step by step, per screen, and at most.
-#[derive(Serialize, Default)]
+#[derive(Serialize, Deserialize, Default)]
 pub struct Peaks {
     /// The bytes the heap can hand out; `None` without `dessen::heap!`.
     pub heap_room: Option<u32>,
@@ -34,7 +37,7 @@ pub struct Peaks {
 }
 
 /// One walk at one size.
-#[derive(Serialize, Clone)]
+#[derive(Serialize, Deserialize, Clone)]
 pub struct WalkPeaks {
     pub app: String,
     pub walk: String,
@@ -45,7 +48,7 @@ pub struct WalkPeaks {
     pub heap_alone: bool,
 }
 
-#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct StepPeak {
     pub event: String,
     pub screen: String,
@@ -55,7 +58,7 @@ pub struct StepPeak {
 }
 
 /// The most any one step used that ended on a screen.
-#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct ScreenPeak {
     pub screen: String,
     pub heap: u32,
@@ -65,7 +68,7 @@ pub struct ScreenPeak {
 }
 
 /// The most any step used, and where: `app/walk@size`, the step's event.
-#[derive(Serialize, Default, Clone, Debug, PartialEq, Eq)]
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq, Eq)]
 pub struct Most {
     pub heap: u32,
     pub heap_at: String,
@@ -76,7 +79,7 @@ pub struct Most {
 }
 
 /// Which walks and sizes to measure: `None` and empty for all.
-#[derive(Default)]
+#[derive(Default, Serialize)]
 pub struct Selection {
     pub walk: Option<String>,
     pub sizes: Vec<String>,
@@ -86,7 +89,9 @@ pub struct Selection {
 /// (whose ELF `footprint` was read from), one step at a time; `labels` is
 /// the test image, which finds where `@label` taps land and names each
 /// screen by the title its bar reports. Without it, screens are named by
-/// the titles they draw, and a walk cannot tap on words.
+/// the titles they draw, and a walk cannot tap on words. The walks run
+/// side by side, one per core; the peaks are kept in `build/peaks/` and
+/// taken again while nothing they come from changed.
 pub fn measure(
     project: &Project,
     image: &Path,
@@ -103,6 +108,7 @@ pub fn measure(
     }
     let root = project.root.to_string_lossy();
     let release = image.to_string_lossy();
+    let labels_path = labels;
     let labels = labels.map(Path::to_string_lossy);
     let images = Images {
         release: &release,
@@ -115,7 +121,7 @@ pub fn measure(
         .collect::<Result<Vec<_>>>()?;
     let mut runs = Vec::new();
     for spec in &specs {
-        for walk in &spec.walks {
+        for (index, walk) in spec.walks.iter().enumerate() {
             if selection
                 .walk
                 .as_ref()
@@ -125,7 +131,7 @@ pub fn measure(
             }
             for size in &walk.sizes {
                 if selection.sizes.is_empty() || selection.sizes.contains(size) {
-                    runs.push((spec, walk, size));
+                    runs.push((spec, index, walk, size));
                 }
             }
         }
@@ -133,18 +139,90 @@ pub fn measure(
     if runs.is_empty() {
         bail!("no walk is left to measure: see --walk and --sizes");
     }
-    let mut progress = Progress::start(runs.len());
-    let mut walks = Vec::new();
-    for (done, (spec, walk, size)) in runs.into_iter().enumerate() {
-        let label = format!("{}/{}@{size}", spec.app, walk.name);
-        progress.show(done, &label);
-        let dimensions = parse_size(size).unwrap_or((0, 0));
-        let steps = walk_steps(&root, spec, walk, &images, dimensions, painted)
-            .map_err(|problem| anyhow::anyhow!("{label}: {problem}"))?;
-        walks.push(walk_peaks(&spec.app, &walk.name, size, &steps));
+    let kept = {
+        let inputs = cache::Inputs {
+            root: &project.root,
+            image,
+            labels: labels_path,
+            paint: painted,
+            heap_room: heap_room(footprint),
+            stack_room: footprint.stack,
+            selection,
+            specs: &specs,
+        };
+        cache::Kept::new(project, image, &inputs)?
+    };
+    if let Some(peaks) = kept.read() {
+        return Ok(peaks);
     }
+    let jobs: Vec<Job> = runs
+        .iter()
+        .map(|(spec, index, _, size)| Job::Steps {
+            root: root.to_string(),
+            spec: spec.path.clone(),
+            walk: *index,
+            release: release.to_string(),
+            labels: labels.as_deref().map(String::from),
+            size: (*size).clone(),
+            paint: painted,
+        })
+        .collect();
+    let label = |done: usize| {
+        let (spec, _, walk, size) = runs[done];
+        format!("{}/{}@{size}", spec.app, walk.name)
+    };
+    let mut progress = Progress::start(runs.len());
+    progress.show(0, &label(0));
+    let here = |done: usize| {
+        let (spec, _, walk, size) = runs[done];
+        walk_peaks_of(&root, spec, walk, &images, size, painted)
+    };
+    let mut walks = Vec::new();
+    in_order(&jobs, workers::cores(), here, |done, measured| {
+        walks.push(measured.map_err(|problem| anyhow::anyhow!("{}: {problem}", label(done)))?);
+        if done + 1 < runs.len() {
+            progress.show(done + 1, &label(done + 1));
+        }
+        Ok::<(), anyhow::Error>(())
+    })?;
     progress.finish();
-    Ok(summarize(heap_room(footprint), footprint.stack, walks))
+    let peaks = summarize(heap_room(footprint), footprint.stack, walks);
+    kept.write(&peaks);
+    Ok(peaks)
+}
+
+/// One walk at `size`, measured a step at a time: its steps' peaks.
+fn walk_peaks_of(
+    root: &str,
+    spec: &Spec,
+    walk: &Walk,
+    images: &Images,
+    size: &str,
+    paint: Paint,
+) -> Result<WalkPeaks, String> {
+    let dimensions = parse_size(size).unwrap_or((0, 0));
+    let steps = walk_steps(root, spec, walk, images, dimensions, paint)?;
+    Ok(walk_peaks(&spec.app, &walk.name, size, &steps))
+}
+
+/// A worker's walk: the walk at `walk` in the scenario file at `spec`,
+/// measured at `size`, as [`measure`] measures each.
+pub fn stepped(
+    root: &str,
+    spec: &str,
+    walk: usize,
+    release: &str,
+    labels: Option<&str>,
+    size: &str,
+    paint: Paint,
+) -> Result<WalkPeaks, String> {
+    let spec = read_spec(spec)?;
+    let walk = spec
+        .walks
+        .get(walk)
+        .ok_or_else(|| format!("{}: no walk {walk}", spec.path))?;
+    let images = Images { release, labels };
+    walk_peaks_of(root, &spec, walk, &images, size, paint)
 }
 
 /// One walk's steps, each named by the screen it ends on: the title its bar

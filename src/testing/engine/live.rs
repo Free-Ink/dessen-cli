@@ -2,6 +2,8 @@
 
 use std::collections::BTreeSet;
 
+use serde::{Deserialize, Serialize};
+
 use crate::testing::checks::{ALWAYS, STANDARDS};
 use crate::testing::engine::options::Options;
 use crate::testing::engine::trace_text::{dedupe, trace_text};
@@ -13,7 +15,7 @@ use crate::testing::spec::{Spec, Walk};
 use crate::testing::text::repr::{repr, repr_list};
 use crate::testing::trace::{Frame, Run};
 
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
 pub(super) struct Outcome {
     pub(super) problems: Vec<String>,
     pub(super) notes: Vec<String>,

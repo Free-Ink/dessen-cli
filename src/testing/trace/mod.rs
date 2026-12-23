@@ -7,8 +7,12 @@ pub mod described;
 pub mod ops;
 pub mod reading;
 
+use serde::{Deserialize, Serialize};
+
 /// A box on the screen, in pixels.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
 pub struct Rect {
     pub left: i32,
     pub top: i32,
@@ -38,7 +42,7 @@ impl Rect {
 }
 
 /// One draw call: its kind, its bounding box, and what else it said.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Op {
     pub line: String,
     pub kind: String,
@@ -75,7 +79,7 @@ impl Op {
 }
 
 /// A `dsn_describe` report: what the app says it drew where.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Described {
     pub line: String,
     pub kind: String,
@@ -105,7 +109,7 @@ pub struct Shown<'frame> {
 }
 
 /// What one refresh put on the panel.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Frame {
     pub ops: Vec<Op>,
     /// In the order reported; not draw calls, not in the goldens.
@@ -151,7 +155,7 @@ impl Frame {
 }
 
 /// What one run printed, read into frames, and its picture.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Run {
     pub frames: Vec<Frame>,
     pub notes: Vec<String>,

@@ -23,6 +23,8 @@ pub struct Request {
     pub show: bool,
     /// How far ink may move, in pixels, before a picture differs.
     pub tolerance: i32,
+    /// How many walks run at once.
+    pub jobs: usize,
 }
 
 /// What the engine does with the walks.
@@ -51,6 +53,7 @@ impl Request {
             files,
             tolerance: self.tolerance,
             version: player::version(),
+            jobs: self.jobs,
         }
     }
 }

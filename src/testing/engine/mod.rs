@@ -19,9 +19,26 @@ use std::path::Path;
 use crate::testing::engine::files::join;
 use crate::testing::engine::listing::{report_coverage, report_missed_coverage, report_standards};
 use crate::testing::engine::options::Options;
-use crate::testing::engine::walks::run_walks;
+use crate::testing::engine::walks::{Walked, run_walks, walk_and_check};
 use crate::testing::goldens::{Goldens, size_suffix};
 use crate::testing::spec::{Spec, read_spec};
+
+/// A worker's walk: the walk at `walk` in the scenario file at `spec`, at
+/// `size` on `image`, run and given the live checks.
+pub fn walked(
+    options: &Options,
+    spec: &str,
+    walk: usize,
+    image: &str,
+    size: &str,
+) -> Result<Walked, String> {
+    let spec = read_spec(spec)?;
+    let walk = spec
+        .walks
+        .get(walk)
+        .ok_or_else(|| format!("{}: no walk {walk}", spec.path))?;
+    Ok(walk_and_check(options, &spec, walk, image, size))
+}
 
 /// Runs one scenario file and reports on it; gives the walks it ran and how
 /// many failed.

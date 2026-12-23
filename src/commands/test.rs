@@ -20,6 +20,7 @@ use crate::testing;
 use crate::testing::peaks::Selection;
 use crate::testing::request;
 use crate::testing::request::{Mode, Request};
+use crate::testing::workers;
 use crate::{compile, tools};
 
 #[derive(Args)]
@@ -88,6 +89,7 @@ impl Arguments {
             goldens,
             show: self.show,
             tolerance: self.tolerance,
+            jobs: workers::cores(),
         }
     }
 }

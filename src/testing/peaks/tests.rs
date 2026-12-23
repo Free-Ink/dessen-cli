@@ -190,3 +190,53 @@ fn a_title_cut_short_at_480_px_is_still_its_screen() {
     );
     assert_eq!(drawn.steps[0].screen, "Ca…");
 }
+
+/// The peaks' key changes with the scenario file, a fixture it names and
+/// the image, and with nothing else.
+#[test]
+fn the_kept_peaks_key_follows_what_they_come_from() {
+    use crate::runtime::options::Paint;
+    use crate::testing::peaks::Selection;
+    use crate::testing::peaks::cache::{Inputs, key};
+    use crate::testing::spec::read_spec;
+
+    let folder = std::env::temp_dir().join(format!("dsn-peaks-key-{}", std::process::id()));
+    let fixture = folder.join("fixtures/log");
+    std::fs::create_dir_all(&fixture).unwrap();
+    let scenarios = folder.join("app.scenarios");
+    let image = folder.join("app.bin");
+    let write = |path: &std::path::Path, text: &str| std::fs::write(path, text).unwrap();
+    write(&scenarios, "app = x\nwalk root fs=fixtures/log :\n");
+    write(&fixture.join("a.txt"), "one");
+    write(&image, "image");
+    let selection = Selection::default();
+    let now = || {
+        let specs = [read_spec(&scenarios.to_string_lossy()).unwrap()];
+        key(&Inputs {
+            root: &folder,
+            image: &image,
+            labels: None,
+            paint: Paint {
+                heap_start: 1,
+                heap_length: 2,
+                stack_start: 3,
+            },
+            heap_room: None,
+            stack_room: 4,
+            selection: &selection,
+            specs: &specs,
+        })
+        .unwrap()
+    };
+    let first = now();
+    assert_eq!(now(), first, "nothing changed");
+    write(&fixture.join("a.txt"), "two");
+    let fixture_changed = now();
+    assert_ne!(fixture_changed, first);
+    write(&scenarios, "app = x\nwalk root fs=fixtures/log : n\n");
+    let walk_changed = now();
+    assert_ne!(walk_changed, fixture_changed);
+    write(&image, "image 2");
+    assert_ne!(now(), walk_changed);
+    std::fs::remove_dir_all(&folder).unwrap();
+}

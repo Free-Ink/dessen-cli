@@ -1,7 +1,7 @@
 //! One walk's run of the app, on the dessen runtime compiled into dsn
 //! (`crate::runtime`): the same interpreter, FreeInk binding and renderer as
 //! dessen's desktop runner, in a fixed world (the clock, the time zone, the
-//! random numbers). This keeps the trace lines so far and where the app is.
+//! random numbers). This reads the trace as it comes and keeps where the app is.
 
 use std::path::PathBuf;
 
@@ -9,6 +9,8 @@ use crate::runtime;
 use crate::runtime::answer::{Answer, State as RuntimeState};
 use crate::runtime::options::{NOW, Options, Paint, SEED};
 use crate::runtime::session::Session;
+use crate::testing::trace::Run;
+use crate::testing::trace::reading::Reader;
 
 /// How to start one run.
 #[derive(Clone, Debug, Default)]
@@ -51,8 +53,8 @@ pub enum State {
 /// A running app.
 pub struct Player {
     session: Session,
-    /// Every trace line so far.
-    pub lines: Vec<String>,
+    /// Every trace line so far, read.
+    trace: Reader,
     pub state: State,
     /// The exit status the runner would give: the app's exit code, 101/102 on
     /// a fault, 2 or 103 when it never started, 0 while it waits.
@@ -89,7 +91,7 @@ impl Player {
         let (session, answer) = Session::open(&options).map_err(|error| error.to_string())?;
         let mut player = Player {
             session,
-            lines: Vec::new(),
+            trace: Reader::default(),
             state: State::Waiting,
             status: 0,
             err: String::new(),
@@ -104,7 +106,9 @@ impl Player {
         // A text with a new line in it is two lines of the trace, as the
         // runner prints it.
         for line in answer.lines {
-            self.lines.extend(line.split('\n').map(String::from));
+            for part in line.split('\n') {
+                self.trace.read(part);
+            }
         }
         if let Some(error) = answer.error {
             self.err = error;
@@ -144,6 +148,17 @@ impl Player {
         };
         self.counted = instructions;
         Some(used)
+    }
+
+    /// The trace so far with only its last frame: the screen shown now.
+    /// `Err` names an unreadable line.
+    pub fn screen(&self) -> Result<Run, String> {
+        self.trace.screen()
+    }
+
+    /// The whole trace, read into a run.
+    pub fn into_run(self) -> Result<Run, String> {
+        self.trace.into_run()
     }
 
     /// Where a tap is Back now, as the app told the runner (`back_button`).

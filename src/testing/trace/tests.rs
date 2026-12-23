@@ -1,6 +1,6 @@
 use crate::testing::trace::described::{parse_described, unescape_value};
 use crate::testing::trace::ops::parse_op;
-use crate::testing::trace::reading::read_run;
+use crate::testing::trace::reading::{Reader, read_run};
 use crate::testing::trace::{Op, Rect, Run};
 
 fn op(line: &str) -> Op {
@@ -194,4 +194,51 @@ fn a_held_frame_is_dropped_or_shown_ahead_of_what_follows() {
     assert_eq!(widths(0), [2]);
     assert!(run.frames[0].reports.is_empty(), "the held report goes too");
     assert_eq!(widths(1), [3, 4]);
+}
+
+/// Read a line at a time, the screen at each line is the last frame of the
+/// whole run read up to it; an unreadable line stays the answer after it.
+#[test]
+fn a_trace_read_as_it_comes_shows_its_last_frame() {
+    let lines = [
+        "# line heights 18 34 43",
+        "fill 0,0 1x1 c4",
+        "refresh",
+        "fill 0,0 2x2 c4",
+        "# held",
+        "fill 0,0 3x3 c4",
+        "# unheld",
+        "refresh",
+        "fill 0,0 5x5 c4",
+        "[exit 0]",
+    ]
+    .map(String::from)
+    .to_vec();
+    let mut reader = Reader::default();
+    for (count, line) in lines.iter().enumerate() {
+        reader.read(line);
+        let whole = read_run(&lines[..=count]).unwrap();
+        let screen = reader.screen().unwrap();
+        let widths = |run: &Run| -> Vec<i32> {
+            run.frames.last().map_or_else(Vec::new, |frame| {
+                frame.ops.iter().map(|drawn| drawn.rect.width).collect()
+            })
+        };
+        assert!(screen.frames.len() <= 1);
+        assert_eq!(widths(&screen), widths(&whole));
+        assert_eq!(screen.pending.len(), whole.pending.len());
+        assert_eq!(
+            (screen.line_heights, screen.notes.clone()),
+            (whole.line_heights, whole.notes.clone())
+        );
+    }
+    assert_eq!(reader.into_run().unwrap().frames.len(), 2);
+    let mut broken = Reader::default();
+    broken.read("blur 0,0 1x1");
+    broken.read("refresh");
+    assert_eq!(
+        broken.screen().unwrap_err(),
+        "unreadable draw call: blur 0,0 1x1"
+    );
+    assert!(broken.into_run().is_err());
 }

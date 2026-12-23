@@ -6,7 +6,6 @@ use crate::testing::checks::Size;
 use crate::testing::engine::numbers::coordinate;
 use crate::testing::player::{PlayConfig, Player};
 use crate::testing::text::repr::{repr, repr_list};
-use crate::testing::trace::reading::read_run;
 use crate::testing::trace::{Frame, Rect, Run};
 
 pub(super) fn middle_of(rect: &Rect) -> (i32, i32) {
@@ -107,11 +106,21 @@ pub(super) fn point_event(kind: char, horizontal: i32, vertical: i32) -> String 
     format!("{kind}{horizontal},{vertical};")
 }
 
-/// What the player reported so far, read into a run.
-pub(super) fn snapshot_run(player: &Player, png: Vec<u8>) -> Result<Run, String> {
-    let mut run = read_run(&player.lines)?;
+/// What the player reported so far, with only its last frame (the screen
+/// it shows now), and how it ended or waits.
+pub(super) fn screen_run(player: &Player) -> Result<Run, String> {
+    let mut run = player.screen()?;
     run.code = player.status;
     run.err.clone_from(&player.err);
+    Ok(run)
+}
+
+/// Everything the player reported, read into a run, with its picture.
+fn finished_run(player: Player, png: Vec<u8>) -> Result<Run, String> {
+    let (code, err) = (player.status, player.err.clone());
+    let mut run = player.into_run()?;
+    run.code = code;
+    run.err = err;
     run.png = png;
     Ok(run)
 }
@@ -128,7 +137,7 @@ pub(super) fn tap_on_label(
         Some(rest) => (true, rest),
         None => (false, label),
     };
-    let screen = snapshot_run(player, Vec::new())?;
+    let screen = screen_run(player)?;
     let Some(last) = screen.frames.last() else {
         return Err(format!("{event}: nothing on screen yet"));
     };
@@ -184,5 +193,5 @@ pub(super) fn drive(config: &PlayConfig, events: &[String], size: Size) -> Resul
     }
     player.events(&pending);
     let png = player.png();
-    snapshot_run(&player, png)
+    finished_run(player, png)
 }

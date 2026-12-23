@@ -3,6 +3,8 @@
 
 use std::path::PathBuf;
 
+use serde::{Deserialize, Serialize};
+
 /// The clock the screen tests and the peaks see: 2025-11-24 16:00 UTC, a Monday.
 pub const NOW: i64 = 1_764_000_000;
 /// The random numbers the screen tests and the peaks see.
@@ -81,7 +83,7 @@ pub struct Board {
 /// The areas painted before a run, as the runner's `DESSEN_PAINT="<heap
 /// start> <heap length> <stack start>"`: the heap arena, and the stack from
 /// its start to the top of the app's memory.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Paint {
     pub heap_start: u32,
     pub heap_length: u32,

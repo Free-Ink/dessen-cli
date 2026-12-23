@@ -468,6 +468,13 @@ tests = "checks"
 - `--coverage`: list what the checks name of what each screen reports.
 - `--peaks`: measure the heap and stack each step of each walk uses (below).
 
+The walks run side by side, one per core, each in a copy of dsn that runs
+one walk after another (`dsn worker`, internal: the help leaves it out).
+What is printed comes in the walks' order, as when they ran one by one.
+
+The check that a walk draws the same picture twice runs at the golden
+sizes.
+
 Every run writes `build/screens.html`: each walk's golden at each golden
 size, its pictures at the other sizes, and what changed, with the log under
 them. `--open` opens it.
@@ -515,6 +522,15 @@ counts what a step left allocated before it; the stack is the deepest byte
 written. `--json` prints the same as data. `dsn check` holds
 `dessen::heap!` and `dessen::stack!` to these peaks, and the budget's
 `heap_peak` and `stack_peak` are their maxima.
+
+The peaks are kept in `build/peaks/`, one file per image, and the next
+`dsn check` or `dsn test --peaks` takes them again, without a walk, while
+nothing they come from changed: this dsn (its
+version, the runtime's and its own bytes), the release and test images,
+where the heap and stack are, the walks asked for, and every scenario file
+with the manifest and the `fs=` and `net=` folders it names. Anything else
+a walk reads is not in that list: delete `build/peaks/` when the peaks
+must be measured again.
 
 `dsn test IMAGE.bin SCENARIOS...` runs scenario files on images named one by
 one, as a repository of several apps does (dessen-apps' `make screens`);

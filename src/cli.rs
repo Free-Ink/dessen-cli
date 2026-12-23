@@ -65,6 +65,10 @@ pub enum Command {
     CheckUpdate,
     /// Replace this dsn with the latest release, from GitHub
     SelfUpdate(self_update::Arguments),
+    /// One walk for `dsn test` and `dsn check`, which run walks side by
+    /// side in copies of dsn: the job on its input, the answer on its output
+    #[command(hide = true)]
+    Worker,
 }
 
 impl Cli {

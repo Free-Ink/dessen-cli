@@ -115,14 +115,15 @@ fn main() {
 
     // The interpreter, C (Makefile: build/dessen_vm-rvc.o), with the
     // compressed instructions: a device's default VM has none and refuses
-    // an RV32IMC app, but dsn runs both.
+    // an RV32IMC app, but dsn runs both. Both libraries are built with -O3,
+    // a few percent faster than dessen's -O2 on the screen tests.
     let vm_sources = [dessen.join("vm/dessen_vm.c")];
     let mut vm = cc::Build::new();
     vm.files(&vm_sources)
         .include(dessen.join("vm"))
         .include(dessen.join("sdk"))
         .define("DVM_RVC", "1")
-        .opt_level(2)
+        .opt_level(3)
         .warnings(false);
 
     // The runner and the binding, C++17 (Makefile: HOSTFLAGS and SNAPFLAGS),
@@ -134,7 +135,7 @@ fn main() {
         .std("c++17")
         .define("DESSEN_DESKTOP", None)
         .define("DVM_RVC", "1")
-        .opt_level(2)
+        .opt_level(3)
         .warnings(false)
         .include(manifest_dir.join("native"))
         .include(ui.join("include"))

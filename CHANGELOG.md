@@ -4,6 +4,21 @@ What changed in each release of dsn, newest first. `dsn changelog --write`
 adds a release's section from the git history, to edit as you like. A tag's
 GitHub release takes its section as its notes.
 
+## Unreleased
+
+- `dsn test`, `dsn test --peaks` and `dsn check` run the walks side by
+  side, one per core, each in a copy of dsn; what they print is the same,
+  in the same order.
+- `dsn test --peaks` and `dsn check` read each walk's trace as it comes,
+  not again after every step: a long walk no longer takes four times as
+  long to measure as to test.
+- The runtime built into dsn is compiled with -O3: a few percent faster.
+- The check that a walk draws the same picture twice runs at the golden
+  sizes only.
+- `dsn check` and `dsn test --peaks` keep the peaks in `build/peaks/` and
+  take them again while nothing they come from changed: the app, its
+  walks and fixtures, and dsn itself.
+
 ## v0.2.1
 
 - `dsn check` reads every `.cargo/config.toml` cargo reads, from the
