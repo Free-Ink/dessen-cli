@@ -25,6 +25,7 @@ include = [
     "/templates/xpui-app/.gitignore",
     "/templates/xpui-app/*.json",
     "/templates/xpui-app/*.md",
+    "/templates/xpui-app/*.png",
     "/templates/xpui-app/*.template",
     "/templates/xpui-app/*.toml",
     "/templates/xpui-app/.cargo/**",

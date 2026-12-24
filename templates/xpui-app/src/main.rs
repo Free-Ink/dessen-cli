@@ -1,5 +1,11 @@
 //! Tally: a number, a button that adds one, and one that starts again. A
-//! starting point for a dessen app on xpui; replace it with yours.
+//! starting point for a dessen app on XPUI; replace it with yours. See
+//! README.md.
+//!
+//! The modules, from the data to the screen:
+//! - `model`: the count and its words, as plain data;
+//! - `views`: the screen's parts, which only draw what they are given;
+//! - `screen`: the screen, its state and what a tap or a key does.
 
 #![no_std]
 #![no_main]
@@ -7,15 +13,18 @@
 
 extern crate alloc;
 
+mod model;
 mod screen;
+mod views;
 
 use xpui::App;
 
-// Heap and stack for the VM, 10 % to 50 % over what the walks use at most:
-// `dsn test --peaks` measures it, and `dsn check` fails under 10 % over and
-// warns past 50 %.
-xpui_dessen::heap!(800);
-xpui_dessen::stack!(2288);
+// Measured on the VM (`dsn test --peaks`: every walk, keys and taps, at
+// every size): heap 800 B and stack 1,780 B at most. Each gets at most 50 %
+// more, rounded to 256 bytes; `dsn check` fails under 10 % over and warns
+// past 50 %.
+xpui_dessen::heap!(1024);
+xpui_dessen::stack!(2560);
 
 fn app() -> App {
     App::new(screen::Tally::default())

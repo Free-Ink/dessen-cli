@@ -1,0 +1,6 @@
+# Screen-test goldens at 480x800, at the EEGO A4's 552x768 and, for an app
+# the Xteink X3 runs (keys alone, no PSRAM), at its 528x792 (portrait of its
+# 792x528 panel): problems at those sizes show only on those readers. A walk
+# is compared at a size only when it runs there (tests/*.scenarios: `sizes`).
+[test]
+goldens = ["480x800", "552x768", "528x792"]

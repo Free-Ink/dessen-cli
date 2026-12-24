@@ -339,7 +339,8 @@ build of dsn. When a screen
 fails, the diff images are uploaded as the `screen-diffs` artifact.
 
 `dsn new` makes such a repository (from `templates/xpui-app/`): a small
-xpui app with walks, checks, `coverage = full`, and a CI workflow of two steps.
+XPUI app with walks, checks, `coverage = full`, and a CI workflow: this
+action, and a job of fmt, clippy and the unit tests.
 On a desktop, `dsn test` runs the same walks; [`dsn.md`](dsn.md) has every
 command.
 

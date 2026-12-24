@@ -1,16 +1,24 @@
-//! The app's one screen: the count, Add One and Reset.
+//! The app's one screen: the bar, the count, Reset and Add One, and what a
+//! tap or a key asks for.
 
-use xpui::{Button, ButtonStyle, NavigationScreen, Screen, Text, View, hstack, join, vstack};
+use xpui::{NavigationScreen, Screen, View};
 
+use crate::model::count::Count;
+use crate::views::Counter;
+
+/// What the screen's buttons ask for.
 #[derive(Clone, Copy)]
 pub enum Msg {
+    /// Add One: one more tap.
     Add,
+    /// Reset: back to no taps.
     Reset,
 }
 
+/// The screen: the count it shows, no taps yet at the start.
 #[derive(Default)]
 pub struct Tally {
-    count: u32,
+    count: Count,
 }
 
 impl Screen for Tally {
@@ -20,20 +28,17 @@ impl Screen for Tally {
         Some("Tally")
     }
 
+    /// With keys, Up and Down move between the buttons and Confirm presses
+    /// the one shown selected; a tap selects a button, then presses it.
     fn body(&self) -> impl View<Msg> {
-        let reset = Button::new("Reset", Msg::Reset);
-        let add = Button::new("Add One", Msg::Add).style(ButtonStyle::Prominent);
-        NavigationScreen::new(vstack![24;
-            Text::new(join!(self.count)),
-            hstack![16; reset, add],
-        ])
-        .detail(if self.count == 1 { "1 tap" } else { "taps" })
+        let counter = Counter::new(self.count.number(), Msg::Reset, Msg::Add);
+        NavigationScreen::new(counter).detail(self.count.detail())
     }
 
     fn update(&mut self, message: Msg) {
-        self.count = match message {
-            Msg::Add => self.count + 1,
-            Msg::Reset => 0,
-        };
+        match message {
+            Msg::Add => self.count.add(),
+            Msg::Reset => self.count.reset(),
+        }
     }
 }

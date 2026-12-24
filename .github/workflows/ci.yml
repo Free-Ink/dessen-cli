@@ -1,4 +1,5 @@
-# Every push and pull request: formatted, no clippy warnings, the unit tests.
+# Every push and pull request: formatted, no clippy warnings, the unit tests,
+# and an app `dsn new` makes, taken through every gate its README names.
 # dsn compiles the dessen runtime from dessen and the FreeInk SDK, checked out
 # into vendor/ (where build.rs looks first); the SDK at the commit dessen pins.
 # scripts/end-to-end.sh needs drawtest built in dessen (a RISC-V toolchain);
@@ -41,3 +42,62 @@ jobs:
       - run: cargo test
       - run: shellcheck install.sh
         if: matrix.os == 'ubuntu-22.04' # one is enough; the arm image may lack it
+
+  new-app:
+    # A fresh app from `dsn new`, as a newcomer gets it: built, its goldens
+    # written by the first `dsn test` (which fails on purpose) and compared by
+    # the second, checked clean after the build and with --budget, reported
+    # on, formatted, linted on the shipped and the test build, its unit tests;
+    # then the dessen-test action its own CI runs, with this dsn.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Free-Ink/dessen
+          path: vendor/dessen
+      - name: Read the FreeInk SDK pin
+        id: sdk
+        run: echo "sha=$(tr -d '[:space:]' < vendor/dessen/abi/.freeink-sync)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: Free-Ink/freeink-sdk
+          ref: ${{ steps.sdk.outputs.sha }}
+          path: vendor/freeink-sdk
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --locked
+      - name: dsn new
+        working-directory: ${{ runner.temp }}
+        run: |
+          echo "$GITHUB_WORKSPACE/target/debug" >> "$GITHUB_PATH"
+          "$GITHUB_WORKSPACE/target/debug/dsn" new word-game --yes
+      - name: dsn build
+        working-directory: ${{ runner.temp }}/word-game
+        run: dsn build
+      - name: dsn test, twice
+        working-directory: ${{ runner.temp }}/word-game
+        run: |
+          if dsn test; then echo "the first dsn test wrote no goldens" >&2; exit 1; fi
+          dsn test
+      - name: dsn check, dsn check --budget, dsn report
+        working-directory: ${{ runner.temp }}/word-game
+        run: |
+          dsn check | tee "$RUNNER_TEMP/check.txt"
+          grep -qx '0 problems, 0 warnings' "$RUNNER_TEMP/check.txt"
+          dsn check --budget
+          dsn report
+      - name: fmt, clippy and the unit tests
+        working-directory: ${{ runner.temp }}/word-game
+        run: |
+          cargo fmt --check
+          cargo clippy --release -- -D warnings
+          cargo clippy --release --features inspect -- -D warnings
+          cd tests/unit
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+      - uses: ./actions/dessen-test
+        with:
+          app: ${{ runner.temp }}/word-game
+        env:
+          DSN_BIN: ${{ github.workspace }}/target/debug/dsn

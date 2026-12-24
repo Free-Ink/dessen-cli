@@ -4,6 +4,13 @@ What changed in each release of dsn, newest first. `dsn changelog --write`
 adds a release's section from the git history, to edit as you like. A tag's
 GitHub release takes its section as its notes.
 
+## Unreleased
+
+- `dsn new` makes a complete app: model, views, unit tests, icon, goldens at
+  three sizes and a budget that passes `dsn check --budget`; with no website
+  or email address its identifier is `com.example.<name>`. CI runs a fresh
+  one through every gate.
+
 ## v0.2.2
 
 - `dsn test`, `dsn test --peaks` and `dsn check` run the walks side by

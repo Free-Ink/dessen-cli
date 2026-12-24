@@ -1,0 +1,22 @@
+# The unit tests: the app's model (src/model), built on the computer with
+# #[path], so the tests see the very files the app is made of. A member of
+# the app's workspace (../../Cargo.toml), sharing its Cargo.lock.
+#
+# Run: cd tests/unit && cargo test
+[package]
+name = "tally-unit"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+doctest = false
+
+[dependencies]
+# For `xpui::join!`, which the model's words use; nothing of XPUI's views.
+xpui.workspace = true

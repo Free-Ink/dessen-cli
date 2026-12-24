@@ -1,33 +1,87 @@
-# Tally's screens: a walk for each, and checks that say in words what each one
-# shows. `dsn test` runs every walk at 480x800, 800x480 and 1448x1072 and
-# compares 480x800 with the goldens in golden/tally/ beside this file. The
-# format: docs/scenarios.md in the Dessen CLI repository.
+# Tally's screens: a walk for every screen and state, by keys and by taps,
+# and checks that say in words what each one shows. `dsn test` runs each walk
+# at its sizes and compares the golden sizes (dsn.toml) with the goldens in
+# golden/tally/ beside this file. The format: docs/scenarios.md in the Dessen
+# CLI repository. `dsn new` leaves out the walks on a board the manifest's
+# `requires` rules out.
 app = tally
 manifest = app.json
+# Not `bar`: XPUI's NavigationScreen bar starts 16 px from the top, where
+# that standard measures 8.
 standards = taps actions
 coverage = full
+sizes = 480x800 800x480 552x768 1448x1072
 
-walk root expect="taps" :
-check bar "Tally" is pushed=no detail=taps
-check button "Add One" is style=prominent
-check button "Reset" is style=bordered
+# Keys and touch, the default board: the first button starts selected, Up
+# and Down move the selection, Confirm presses the selected button.
+walk root expect="No taps yet" :
+check bar "Tally" is pushed=no detail="No taps yet"
+check rule below bar "Tally"
+check text "0" below bar "Tally"
+check text "0" is font=title
+check button "Reset" is style=bordered focused=yes
+check button "Add One" is style=prominent focused=no
 check button "Reset" left of button "Add One"
 check button "Reset" in one row with button "Add One"
-check text "0" above button "Add One"
-check rule below bar "Tally"
-walk add expect="1 tap" : @"Add One"
-check bar "Tally" is detail="1 tap"
-check text "1" above button "Add One"
-check button "Reset" left of button "Add One"
-check rule below bar "Tally"
+check text "0" above button "Reset"
+check text "0" aligned left with button "Reset"
 walk add-by-keys expect="1 tap" : n c
 check bar "Tally" is detail="1 tap"
+check rule below bar "Tally"
+check text "1" above button "Add One"
 check button "Add One" is focused=yes
 check button "Reset" is focused=no
+walk three-by-keys expect="3 taps" : n c c c
+check bar "Tally" is detail="3 taps"
 check rule below bar "Tally"
-walk reset expect="taps" : @"Add One" @"Add One" @Reset
-check bar "Tally" is detail=taps
+check text "3" above button "Add One"
+check button "Add One" is focused=yes
+check button "Reset" is focused=no
+walk reset-by-keys expect="No taps yet" : n c c p c
+check bar "Tally" is detail="No taps yet"
+check rule below bar "Tally"
 check text "0" above button "Reset"
-check button "Add One" is style=prominent
-check rule below bar "Tally"
+check button "Reset" is focused=yes
+check button "Add One" is style=prominent focused=no
 walk leave : b
+
+# Touch alone: nothing starts selected; a tap selects a button, then
+# presses it.
+walk touch-root board=touch expect="No taps yet" :
+check bar "Tally" is detail="No taps yet"
+check rule below bar "Tally"
+check button "Reset" is focused=no
+check button "Add One" is focused=no
+walk add board=touch expect="1 tap" : @"Add One"
+check bar "Tally" is detail="1 tap"
+check text "1" above button "Add One"
+check button "Add One" is focused=yes
+check button "Reset" is focused=no
+walk three board=touch expect="3 taps" : @"Add One" @"Add One" @"Add One"
+check bar "Tally" is detail="3 taps"
+check text "3" above button "Add One"
+check button "Add One" is focused=yes
+check button "Reset" is focused=no
+walk reset board=touch expect="No taps yet" : @"Add One" @"Add One" @Reset
+check bar "Tally" is detail="No taps yet"
+check text "0" above button "Reset"
+check button "Reset" is focused=yes
+check button "Add One" is focused=no
+
+# The Xteink X3, at its 528x792: keys alone, every screen they reach.
+walk x3-root board=buttons sizes=528x792 expect="No taps yet" :
+check bar "Tally" is detail="No taps yet"
+check rule below bar "Tally"
+check button "Reset" is focused=yes
+check button "Add One" is focused=no
+walk x3-add board=buttons sizes=528x792 expect="1 tap" : n c
+check bar "Tally" is detail="1 tap"
+check rule below bar "Tally"
+check button "Add One" is focused=yes
+check button "Reset" is focused=no
+walk x3-reset board=buttons sizes=528x792 expect="No taps yet" : n c c p c
+check bar "Tally" is detail="No taps yet"
+check rule below bar "Tally"
+check button "Reset" is focused=yes
+check button "Add One" is focused=no
+walk x3-leave board=buttons sizes=528x792 : b

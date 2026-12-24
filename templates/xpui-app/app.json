@@ -1,5 +1,7 @@
 {
   "title": "Tally",
   "description": "Counts taps: a starting point for a dessen app",
-  "version": "0.1.0"
+  "id": "com.example.tally",
+  "version": "0.1.0",
+  "icon": "tally.png"
 }

@@ -41,6 +41,7 @@ EOF
 # its walks; a broken golden fails them.
 cp -R "$here/templates/xpui-app" "$root/tally"
 mv "$root/tally/Cargo.toml.template" "$root/tally/Cargo.toml"
+mv "$root/tally/tests/unit/Cargo.toml.template" "$root/tally/tests/unit/Cargo.toml"
 patch "$root/tally"
 cd "$root/tally"
 out=$("$dsn" check) || fail "the template checks clean: $out"
@@ -49,23 +50,17 @@ echo "$out" | grep -q '0 problems, 0 warnings' || fail "the template has no warn
 [ -f build/plugin/tally/app.bin ] && [ -f build/plugin/tally/manifest.json ] ||
   fail "the card folder has app.bin and manifest.json"
 cmp -s app.json build/plugin/tally/manifest.json || fail "manifest.json is app.json"
-# An icon the manifest names: checked, and put in the card folder beside it.
-printf '%s' 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABAAQAAAACCEkxzAAAAGElEQVR42mP4AAUMFDL4oYBSxqh7hpR7AJji/wGG7dPKAAAAAElFTkSuQmCC' |
-  base64 -d > icon.png
-cp app.json "$root/app.json.plain"
-{ echo '{ "icon": "icon.png",'; tail -n +2 "$root/app.json.plain"; } > app.json
-out=$("$dsn" check) || fail "a 64x64 black and white icon checks clean: $out"
-echo "$out" | grep -q 'icon icon.png' || fail "dsn check looks at the icon: $out"
-"$dsn" build >/dev/null 2>&1 || fail "an app with an icon builds"
-cmp -s icon.png build/plugin/tally/icon.png || fail "the card folder has the icon"
+# The icon the manifest names: checked, and put in the card folder beside it.
+echo "$out" | grep -q 'icon tally.png' || fail "dsn check looks at the icon: $out"
+cmp -s tally.png build/plugin/tally/tally.png || fail "the card folder has the icon"
 out=$("$dsn" report --no-build --peaks) || fail "the report runs: $out"
 echo "$out" | grep -q 'ok   X3, X4' || fail "the report says the X3 can run it: $out"
 echo "$out" | grep -q '480x800    heap' || fail "the report has the peaks: $out"
 "$dsn" report --no-build --json | grep -q '"memory":' || fail "the report is JSON"
 out=$("$dsn" test 2>&1) || fail "the template's walks pass: $out"
-echo "$out" | grep -q '15 walks, 0 failed' || fail "every walk ran: $out"
+echo "$out" | grep -q '40 walks, 0 failed' || fail "every walk ran: $out"
 [ -f build/screens.html ] || fail "the test writes build/screens.html"
-cp tests/golden/tally/add.png tests/golden/tally/root.png
+cp tests/golden/tally/add-by-keys.png tests/golden/tally/root.png
 "$dsn" test --no-build >/dev/null 2>&1 && fail "a broken golden fails the test"
 grep -q 'class="changed"><h3>root: changed' build/screens.html ||
   fail "the page marks the changed walk"
@@ -84,12 +79,13 @@ cd "$root/word-game"
 grep -q '"requires": \[' app.json || fail "the manifest has requires"
 grep -q '"id": "org.example.word-game"' app.json || fail "the website suggests the identifier"
 grep -q '"version": "0.1.0"' app.json || fail "the manifest has the package's version"
+grep -q '"icon": "word-game.png"' app.json && [ -f word-game.png ] || fail "the manifest names the icon beside it"
 grep -q '"Ana Lima"' app.json || fail "the manifest credits the author"
 grep -q '<' app.json && fail "dsn new --yes adds no email address it was not given"
 "$dsn" check >/dev/null || fail "a new app checks clean"
 grep -q 'Some("Word Game")' src/screen.rs || fail "the app's title is the one asked for"
 out=$("$dsn" test 2>&1) && fail "a new app's first test fails: its goldens are new"
-echo "$out" | grep -q '15 walks, 2 failed' || fail "only the walks with new goldens fail: $out"
+echo "$out" | grep -q '36 walks, 8 failed' || fail "only the walks with new goldens fail: $out"
 echo "$out" | grep -q 'leave@480x800: recorded: it ends on root' ||
   fail "a walk that ends on root's screen shares it: $out"
 [ -f tests/golden/word-game/root.png ] || fail "the first test writes the goldens"
@@ -108,6 +104,7 @@ mkdir "$root/Bird Watch" && cd "$root/Bird Watch"
 "$dsn" new --yes >/dev/null || fail "dsn new in an empty folder makes an app there"
 grep -q '^name = "bird-watch"' Cargo.toml || fail "the folder names the app"
 grep -q '"title": "Bird Watch"' app.json || fail "the title comes from the name"
+grep -q '"id": "com.example.bird-watch"' app.json || fail "with no website or email, a stand-in identifier"
 [ -f tests/bird-watch.scenarios ] || fail "its walks are named after it"
 "$dsn" new --yes >/dev/null 2>&1 && fail "dsn new refuses a folder with an app in it"
 

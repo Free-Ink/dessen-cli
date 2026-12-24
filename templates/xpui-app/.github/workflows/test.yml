@@ -1,8 +1,10 @@
-# The app's screen tests on every push and pull request, with the Dessen CLI's
-# dessen-test action alone: it installs dsn, checks and builds the app (and
+# The app's checks on every push and pull request. `test`: the Dessen CLI's
+# dessen-test action alone installs dsn, checks and builds the app (and
 # holds its release build to 64 KB), runs every walk in tests/*.scenarios,
 # holds the app to its memory budget in Cargo.toml (dsn check --budget), and
-# uploads the diff images as `screen-diffs` when a screen fails.
+# uploads the diff images as `screen-diffs` when a screen fails. `lint`:
+# formatting, clippy on the shipped and the test build, and the unit tests,
+# with the toolchain rust-toolchain.toml names (rustup installs it).
 name: test
 
 on:
@@ -21,3 +23,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: Free-Ink/dessen-cli/actions/dessen-test@main
+
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo fmt --check
+      - run: cargo clippy --release -- -D warnings
+      - run: cargo clippy --release --features inspect -- -D warnings
+      - run: cargo clippy --all-targets -- -D warnings
+        working-directory: tests/unit
+      - run: cargo test
+        working-directory: tests/unit

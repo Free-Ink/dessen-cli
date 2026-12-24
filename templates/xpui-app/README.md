@@ -1,74 +1,139 @@
 # Tally
 
-A [dessen](https://github.com/Free-Ink/dessen) app for CrossPoint and FreeInk
-readers, on [xpui](https://github.com/XPUI-Framework/xpui-framework), with
-screen tests. Made with `dsn new`, from the
-[Dessen CLI](https://github.com/Free-Ink/dessen-cli).
+A number, a button that adds one to it and one that starts again: the
+smallest app with a model, views, screen tests and unit tests, made with
+`dsn new` as a starting point. Replace it with yours, one piece at a time.
 
-## What is here
+<p>
+  <img src="tests/golden/tally/three-by-keys.png" width="240" alt="Tally at 480x800: three taps, Add One selected">
+  <img src="tests/golden/tally/root@552x768.png" width="240" alt="Tally on the EEGO A4: no taps yet, Reset selected">
+</p>
+
+It is a [dessen](https://github.com/Free-Ink/dessen) app: a RISC-V program the
+reader's firmware runs in a sandbox, from the SD card. It is written in Rust on
+[XPUI](https://github.com/XPUI-Framework/xpui-framework), a UI Framework for
+e-paper, and built, tested and run with `dsn`, the
+[Dessen CLI](https://github.com/Free-Ink/dessen-cli). Its manifest,
+[`app.json`](app.json), holds its title, description, identifier, version and
+icon. The pictures above are its screen tests' goldens: `dsn test` draws them.
+
+## In numbers
 
 | | |
 |---|---|
-| `src/main.rs` | The app's memory and the screen it opens on. |
-| `src/screen.rs` | That screen: a number, Add One and Reset. Replace it with yours. |
-| `app.json` | Its menu entry on the reader: title, description, and the boards it needs. Also its identifier, version and author, which a store will list it by. |
-| `tests/tally.scenarios` | Its walks: one per screen and state, each with `check` lines that say what must be true there. |
-| `tests/golden/tally/` | What each screen looks like at 480x800, the screen each walk ends on (`walks.txt`), and the dessen version that drew them. |
-| `.github/workflows/test.yml` | CI: the Dessen CLI's `dessen-test` action checks, builds and tests the app. |
-| `.github/workflows/release.yml` | A tag `v<version>`: tested, then released on GitHub with the card folder and the changelog. |
-| `CHANGELOG.md` | What changed in each release, written by `dsn changelog --write`. |
-| `rust-toolchain.toml`, `.cargo/config.toml` | The compiler, and how a dessen image is linked (RV32IM, 64 KB; an app asks for 61,440 B at most). |
+| Memory asked for | about 31,500 B of the 61,440 B every board gives, one without PSRAM too |
+| Image | about 27,700 B, of which the app's own code is about 400 B and XPUI's about 20,300 B |
+| Heap | peaks at 800 B of 1,024 |
+| Stack | peaks at 1,780 B of 2,560 |
+| Source | 181 lines of Rust |
+| Tests | a walk for every screen and state, by keys and by taps, each with its checks; 3 unit tests |
 
-## Working on it
+`dsn report` has the exact bytes, `dsn report --peaks` the heap and stack.
 
-With [`dsn`](https://github.com/Free-Ink/dessen-cli) installed (its README
-says how):
+## Using it
 
-```sh
-dsn check     # is everything in place: Cargo.toml, app.json, the tests
-dsn test      # the screen tests, on the dessen runtime built into dsn
-dsn build     # build/plugin/tally/: copy it into /plugins/ on the card
-dsn report    # what the app costs: card, memory, boards, largest code
-dsn test --peaks         # the heap and stack each step of each walk uses
-dsn report --by crate    # where the code comes from
-dsn run       # on a reader's firmware, in the eink-qemu emulator
+| | |
+|---|---|
+| **Up / Down** | Selects Reset or Add One. |
+| **Confirm** | Presses the selected button. |
+| **Back** | Leaves the app. |
+| **Tap a button** | Selects it, then presses it. |
+
+It starts at 0, with Reset selected on a reader with keys and nothing selected
+on one with a touchscreen only. The bar says how many taps so far: "No taps
+yet", "1 tap", "12 taps". It works with keys alone (the Xteink X3 and X4) and
+with touch alone; `requires` in `app.json` names what a board must have when
+an app cannot do without it.
+
+## How it works
+
+```
+src/main.rs              heap!, stack!, and the start
+src/model/count.rs       the count and its words, worked out when it changes
+src/screen.rs            the screen: the bar, the counter; what a button asks for
+src/views/counter.rs     the number over Reset and Add One
+tests/tally.scenarios    the screen tests: a walk for every screen, by taps and keys
+tests/golden/tally/      what each walk's screen looks like, at the golden sizes
+tests/unit/              the unit tests: the model, built on the computer
 ```
 
-A new screen writes its golden and fails on purpose: open the picture in
-`tests/golden/tally/`, check that it shows what the walk names, and run
-`dsn test` again. After a deliberate change, look at `build/screen-diffs/`,
-then run `dsn test --update` and commit the goldens with the change.
+- **Model and views apart.** `Count` holds the number and its words; it knows
+  nothing of the screen. `Counter` takes the words ready and only lays them
+  out. The screen puts them in XPUI's `NavigationScreen` and turns a
+  button's message into a change of the count.
+- **Composed, not placed.** The screen is stacks of XPUI components: no
+  positions, so it holds at every size, in portrait and landscape.
+- **Keys and taps.** XPUI moves the selection with Up and Down, shows it as a
+  grey fill, and presses the selected button on Confirm; a tap selects a
+  button, then presses it.
+- **Unit tests on the computer.** `tests/unit` is a small crate of the app's
+  workspace that builds `src/model` with `#[path]` for the computer
+  (`target = "host-tuple"` in its `.cargo/config.toml`), so its tests run with
+  plain `cargo test`. Keep the model free of screen calls and it stays
+  testable this way.
 
-Give every screen a walk, and every walk checks
-(`check button "New" is style=prominent`, `check "Hyperion" below "Dune"`).
-The format is the Dessen CLI's `docs/scenarios.md`. Writing a dessen app, the
-screen standards and the API are in dessen's `docs/writing-apps.md`.
+## Build, run, test
 
-## Memory
+With [`dsn`](https://github.com/Free-Ink/dessen-cli) installed (its README
+says how), from this folder:
 
-An app may ask for 61,440 B at most, on every board (one whose `app.json`
-`requires` `psram` gives up the boards without it, and may ask for what a
-PSRAM board gives an app). `Cargo.toml`'s
-`[package.metadata.dessen.budget]` is what Tally uses, and `dsn check` (and
-CI) fails when one of its numbers grows past it plus its `slack`, or when
-`xpui_dessen::heap!` or `xpui_dessen::stack!` in `src/main.rs` leaves less than 10 %
-over what the walks use (more than 50 % is a warning). When growth is meant, `dsn report --update-budget`
-writes the new numbers: commit them with the change. Before a change,
-`dsn report --by crate --json > base.json`; after it,
-`dsn report --against base.json` says what moved.
+```sh
+dsn build                     # build/tally.bin and the card folder, build/plugin/tally/
+dsn test                      # the screen tests
+dsn check                     # manifest, icon, settings, goldens, memory budget
+dsn report --peaks            # bytes, memory, the largest functions; the peaks
+dsn run --board x4            # on CrossPoint's firmware, in the eink-qemu emulator
+cd tests/unit && cargo test   # the unit tests
+```
 
-The app declares the standards `taps actions`. Its bar is xpui's
-`NavigationScreen` bar; dessen's `bar` standard (8 px from the top, one line
-plus 16 px tall) needs a bar of the app's own, as dessen-apps' `nook` draws.
+- **The first `dsn test`** writes the goldens and fails on purpose: open each
+  picture in `tests/golden/tally/`, check that it shows what its walk says,
+  then run `dsn test` again and commit them. After a deliberate change, look
+  at `build/screen-diffs/`, then run `dsn test --update`.
+- **Screen tests** ([`tests/tally.scenarios`](tests/tally.scenarios)) start
+  the app, add one and three with the keys and with taps, reset both ways,
+  and leave with Back. Their checks place the bar, the number and the
+  buttons, and say which button is selected. They run at 480x800, 800x480,
+  552x768 and 1448x1072 on a board with keys and touch, and with touch
+  alone; the X3's walks run at its 528x792, keys alone. The goldens are kept
+  at 480x800, at the EEGO A4's 552x768 and at the Xteink X3's 528x792
+  (`dsn.toml`). `dsn new` leaves out the walks on a board the manifest's
+  `requires` rules out, and the X3's size with them. The format is the
+  Dessen CLI's `docs/scenarios.md`; the screen standards are in dessen's
+  `docs/writing-apps.md`.
+- **Unit tests** ([`tests/unit`](tests/unit)) cover the start, each tap and
+  its words, and Reset.
+- **Lints:** `cargo fmt --check`; `cargo clippy --release -- -D warnings`
+  and the same with `--features inspect` (the test build); in `tests/unit`,
+  `cargo clippy --all-targets -- -D warnings`.
+- **On a reader:** copy `build/plugin/tally/` into `/plugins/` on the card;
+  it opens from the firmware's Plugins menu. `dsn run` needs a CrossPoint
+  build with dessen apps (`dsn doctor` says what is missing).
+- **Memory:** an app asks for 61,440 B at most on every board (one whose
+  `app.json` `requires` `psram` may ask for what a PSRAM board gives).
+  `Cargo.toml`'s `[package.metadata.dessen.budget]` is what the app uses;
+  `dsn check` (and CI) fails when a number grows past it plus its `slack`, or
+  when `heap!` or `stack!` in `src/main.rs` leaves less than 10 % over the
+  walks' peaks (more than 50 % is a warning). When growth is meant,
+  `dsn report --update-budget` writes the new numbers: commit them with the
+  change. `dsn report --by crate` says where the code comes from.
+- **CI:** `.github/workflows/test.yml` runs the Dessen CLI's `dessen-test`
+  action on every push and pull request: `dsn check`, the builds, every walk,
+  and `dsn check --budget`.
 
 ## Releasing
 
-1. Give `app.json` and `Cargo.toml` the new version.
-2. Run `dsn changelog --title v1.2.0 --write` to add the release's changes to
+1. Before the first release, check `app.json`'s `id`: a store knows the app
+   by it, and it never changes after. `dsn new` writes `com.example.<name>`
+   when it has no website or email address to make one from; give it a
+   domain you own (`org.example.word-game`).
+2. Give `app.json` and `Cargo.toml` the new version.
+3. Run `dsn changelog --title v1.2.0 --write` to add the release's changes to
    `CHANGELOG.md`, with thanks to the people who wrote them. Read it, then
    commit.
-3. Push the tag: `git tag v1.2.0 && git push origin v1.2.0`.
+4. Push the tag: `git tag v1.2.0 && git push origin v1.2.0`.
 
-The release workflow tests the app and checks that the tag is app.json's
-version. It then publishes `tally-v1.2.0.zip` (the folder for `/plugins/`)
-with that section of `CHANGELOG.md` as the release's notes.
+The release workflow (`.github/workflows/release.yml`) tests the app and
+checks that the tag is app.json's version. It then publishes
+`tally-v1.2.0.zip` (the folder for `/plugins/`) with that section of
+`CHANGELOG.md` as the release's notes.

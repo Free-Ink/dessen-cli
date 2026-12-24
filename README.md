@@ -64,13 +64,13 @@ A walk is the keys and taps that reach a screen. A check says in words what the 
 must show. From the app `dsn new` makes:
 
 ```
-walk add expect="1 tap" : @"Add One"
+walk add-by-keys expect="1 tap" : n c
 check bar "Tally" is detail="1 tap"
 check text "1" above button "Add One"
-check button "Reset" left of button "Add One"
-
-walk add-by-keys expect="1 tap" : n c
 check button "Add One" is focused=yes
+
+walk add board=touch expect="1 tap" : @"Add One"
+check button "Reset" is focused=no
 ```
 
 dsn also holds every screen to the e-paper screen standards: tap sizes, the bar, the

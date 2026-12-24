@@ -1,5 +1,9 @@
 root root waiting
-add add waiting
-add-by-keys add waiting
-reset root waiting
+add-by-keys add-by-keys waiting
+three-by-keys three-by-keys waiting
+reset-by-keys root waiting
 leave root [exit 0]
+touch-root touch-root waiting
+add add-by-keys waiting
+three three-by-keys waiting
+reset root waiting

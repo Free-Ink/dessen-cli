@@ -118,7 +118,9 @@ Then it asks for the manifest's store keys (see [the manifest](#the-manifest)):
 - **Website:** the app's own page.
 - **Identifier:** suggested by the website (`https://example.org` gives
   `org.example.word-game`, `https://github.com/someone` gives
-  `com.github.someone.word-game`), or else by the author's email address.
+  `com.github.someone.word-game`), or else by the author's email address,
+  or else `com.example.word-game`, a stand-in to replace with a domain the
+  author owns before the first release.
 
 `-` leaves a key out. `--author` (once for each author), `--website` and
 `--id` give them on the command line. With `--yes` nothing is asked: the
@@ -130,16 +132,26 @@ The app is the Dessen CLI's `templates/xpui-app`, Tally, renamed:
 
 ```
 Cargo.toml, rust-toolchain.toml, .cargo/config.toml   how it builds
-app.json                     its menu entry
-src/main.rs                  its memory and the screen it opens on
-src/screen.rs                that screen: a number, Add One and Reset
-tests/<name>.scenarios       its walks, and the checks on each
-.github/workflows/test.yml   CI with the dessen-test action
-README.md
+app.json, <name>.png         its menu entry and its icon
+dsn.toml                     its golden sizes: 480x800, 552x768, 528x792
+src/main.rs                  its heap, stack and the screen it opens on
+src/model/                   the count and its words, as plain data
+src/views/                   the number over Reset and Add One
+src/screen.rs                the screen: the bar, the counter, the messages
+tests/<name>.scenarios       its walks, by keys and by taps, and their checks
+tests/unit/                  unit tests of the model, run with cargo test
+.github/workflows/           CI with the dessen-test action, lints and unit
+                             tests; a release on a tag
+README.md, CHANGELOG.md
 ```
 
-It has no goldens: the first `dsn test` writes them in `tests/golden/<name>/`
-and fails on purpose, so that someone looks at them.
+Its walks run on a board with keys and touch, with touch alone, and with
+the Xteink X3's keys alone at 528x792; the walks on a board the app's
+`requires` rules out are left out (touch or psram: the X3's, and its golden
+size; buttons: touch alone). It has no goldens: the first `dsn test` writes
+them in `tests/golden/<name>/` and fails on purpose, so that someone looks
+at them. After that it passes `dsn check` (also `--budget`, after a build)
+with no warnings, and clippy.
 
 ## dsn check
 
