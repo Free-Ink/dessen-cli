@@ -25,7 +25,9 @@ pub fn readers_on_usb() -> Result<Vec<SerialPortInfo>> {
     let ports = serialport::available_ports().context("cannot list the serial ports")?;
     Ok(ports
         .into_iter()
-        .filter(|port| matches!(&port.port_type, SerialPortType::UsbPort(usb) if usb.vid == ESPRESSIF))
+        .filter(
+            |port| matches!(&port.port_type, SerialPortType::UsbPort(usb) if usb.vid == ESPRESSIF),
+        )
         // macOS lists each port twice; /dev/cu.* is the one to open.
         .filter(|port| !port.port_name.starts_with("/dev/tty."))
         .collect())
