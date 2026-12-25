@@ -1,4 +1,4 @@
-use crate::report::boards::{APP_MEMORY, BOARDS, CEILING, ceiling};
+use crate::report::boards::{APP_MEMORY, CEILING, boards, ceiling};
 use crate::report::footprint::{Footprint, last_segment};
 
 #[test]
@@ -27,23 +27,23 @@ fn every_board_holds_an_app_to_the_ceiling() {
         stack_asked: None,
         largest: Vec::new(),
     };
-    assert!(!footprint.fits(&BOARDS[0], false));
+    assert!(!footprint.fits(&boards()[0], false));
     assert!(
-        !footprint.fits(&BOARDS[1], false),
+        !footprint.fits(&boards()[1], false),
         "a PSRAM board holds it to the ceiling too"
     );
     let shown = footprint.text(false, false);
     assert!(
-        shown.contains("    FAIL X3, X4 (ESP32-C3, no PSRAM)   over the ceiling\n"),
+        shown.contains("    FAIL Xteink X3, Xteink X4 (ESP32-C3, no PSRAM) over the ceiling\n"),
         "{shown}"
     );
     let small = Footprint {
         memory: CEILING,
         ..footprint
     };
-    assert!(small.fits(&BOARDS[0], false));
-    assert!(small.fits(&BOARDS[1], false));
-    assert!(!small.fits(&BOARDS[0], true), "psram needs a PSRAM board");
+    assert!(small.fits(&boards()[0], false));
+    assert!(small.fits(&boards()[1], false));
+    assert!(!small.fits(&boards()[0], true), "psram needs a PSRAM board");
     assert_eq!(APP_MEMORY - CEILING, 4 * 1024, "a buffer is kept free");
 }
 
@@ -70,20 +70,22 @@ fn an_app_that_requires_psram_is_held_to_the_psram_boards() {
         stack_asked: None,
         largest: Vec::new(),
     };
-    assert!(footprint.fits(&BOARDS[1], true));
-    assert!(!footprint.fits(&BOARDS[0], true));
+    assert!(footprint.fits(&boards()[1], true));
+    assert!(!footprint.fits(&boards()[0], true));
     assert!(
-        !footprint.fits(&BOARDS[1], false),
+        !footprint.fits(&boards()[1], false),
         "without psram, the ceiling"
     );
     let shown = footprint.text(true, false);
     assert!(
         shown.contains("asked for: 116.2 KB of the 4,194,304 B a PSRAM board gives an app\n")
             && shown.contains(
-                "    FAIL X3, X4 (ESP32-C3, no PSRAM)   unsupported: the app requires psram\n"
+                "    FAIL Xteink X3, Xteink X4 (ESP32-C3, no PSRAM) unsupported: the app requires psram\n"
             )
             && shown.contains(
-                "    ok   X4 Pro, X4C, Sticky, Paper Mono, Metalio, EEGO A4, Picco (ESP32-S3, PSRAM)\n"
+                "    ok   BOOX Picco, EEGO Reader A4, M5Stack Paper Mono, Metalio E-Ink 4, \
+                 Seeed Sticky, Waveshare ESP32-S3-ePaper-3.97, Xteink X4 Classic, Xteink X4 Pro \
+                 (ESP32-S3, PSRAM)\n"
             ),
         "{shown}"
     );

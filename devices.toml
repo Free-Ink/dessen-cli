@@ -1,0 +1,108 @@
+# The devices dsn knows: the e-readers CrossPoint runs dessen apps on.
+# `dsn new` offers them to test an app on (their screens become the app's
+# golden sizes), and `dsn report` holds an app to the memory each gives.
+# dsn carries this file; its tests check every entry.
+#
+# To add a device: one [[devices]] entry, in order of brand, then name.
+# Every field, and how to check its value: docs/configuration.md, "Adding a
+# device".
+
+[[devices]]
+id = "picco"
+brand = "BOOX"
+name = "Picco"
+screen = "480x800"
+chip = "ESP32-S3"
+buttons = true
+touch = true
+psram = true
+
+[[devices]]
+id = "eego_a4"
+brand = "EEGO"
+name = "Reader A4"
+screen = "552x768"
+chip = "ESP32-S3"
+buttons = true
+touch = true
+psram = true
+
+[[devices]]
+id = "papermono"
+brand = "M5Stack"
+name = "Paper Mono"
+screen = "480x800"
+chip = "ESP32-S3"
+buttons = true
+touch = true
+psram = true
+
+[[devices]]
+id = "metalio_eink4"
+brand = "Metalio"
+name = "E-Ink 4"
+screen = "480x800"
+chip = "ESP32-S3"
+buttons = true
+touch = true
+psram = true
+
+[[devices]]
+id = "sticky"
+brand = "Seeed"
+name = "Sticky"
+screen = "480x800"
+chip = "ESP32-S3"
+buttons = true
+touch = true
+psram = true
+
+[[devices]]
+id = "ws397"
+brand = "Waveshare"
+name = "ESP32-S3-ePaper-3.97"
+screen = "480x800"
+chip = "ESP32-S3"
+buttons = true
+touch = false
+psram = true
+
+[[devices]]
+id = "x3"
+brand = "Xteink"
+name = "X3"
+screen = "528x792"
+chip = "ESP32-C3"
+buttons = true
+touch = false
+psram = false
+
+[[devices]]
+id = "x4"
+brand = "Xteink"
+name = "X4"
+screen = "480x800"
+chip = "ESP32-C3"
+buttons = true
+touch = false
+psram = false
+
+[[devices]]
+id = "x4c"
+brand = "Xteink"
+name = "X4 Classic"
+screen = "480x800"
+chip = "ESP32-S3"
+buttons = true
+touch = false
+psram = true
+
+[[devices]]
+id = "x4pro"
+brand = "Xteink"
+name = "X4 Pro"
+screen = "480x800"
+chip = "ESP32-S3"
+buttons = true
+touch = true
+psram = true

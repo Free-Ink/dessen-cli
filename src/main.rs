@@ -3,7 +3,8 @@
 //! The commands are in `commands/`, one module each. What they work with is
 //! beside them: the app's folder (`project`), building it (`compile`), its
 //! image (`image`), what it costs (`report`), running it on a reader's
-//! firmware (`emulator`), making a new one (`scaffold`) and dsn's settings.
+//! firmware (`emulator`), making a new one (`scaffold`), the devices dsn
+//! knows (`devices`) and dsn's settings.
 //! The screen tests are apart, in `testing`.
 
 mod changelog;
@@ -11,6 +12,7 @@ mod cli;
 mod clock;
 mod commands;
 mod compile;
+mod devices;
 mod emulator;
 mod findings;
 mod flash;

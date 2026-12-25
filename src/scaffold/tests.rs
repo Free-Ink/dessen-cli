@@ -1,18 +1,16 @@
 use std::path::PathBuf;
 
+use crate::devices::{Device, listed, listed_by_id};
 use crate::project::manifest::Manifest;
 use crate::project::manifest::store::is_id;
+use crate::project::manifest::{REQUIREMENTS, SCHEMA, SCHEMA_KEY};
 use crate::scaffold::author::{email_of, id_from, stand_in_id};
+use crate::scaffold::choices::{
+    Driven, KEYS_WALKS_SCREEN, devices_for, golden_sizes, named_devices, requires,
+};
 use crate::scaffold::names::{check_name, check_title, name_from_folder, title_from, type_name};
 use crate::scaffold::template::{ICON, TEMPLATE, icon_name, render};
-use clap::ValueEnum;
-
-use crate::emulator::Board;
-use crate::project::manifest::{REQUIREMENTS, SCHEMA, SCHEMA_KEY};
-use crate::scaffold::choices::{Driven, golden_sizes, readers_for, requires};
-use crate::scaffold::readers::READERS;
 use crate::scaffold::{FIRST_VERSION, NewApp, create, is_empty};
-use crate::testing::spec::lines::parse_size;
 use crate::testing::spec::read_spec_text;
 
 fn app(name: &str, title: &str) -> NewApp {
@@ -23,7 +21,7 @@ fn app(name: &str, title: &str) -> NewApp {
             description: "Words to find".into(),
             ..Manifest::default()
         },
-        readers: READERS.to_vec(),
+        devices: listed().to_vec(),
         folder: PathBuf::from("/nowhere"),
     }
 }
@@ -81,95 +79,146 @@ fn renames_the_template() {
     assert!(!readme.contains("Tally") && !readme.contains("tally"));
 }
 
+/// A device of the user's own, as "Not listed" asks for one: 600x960,
+/// touch alone, PSRAM.
+fn own_device() -> Device {
+    Device {
+        id: String::new(),
+        brand: "Acme".into(),
+        name: "Reader 6".into(),
+        screen: "600x960".into(),
+        chip: String::new(),
+        buttons: false,
+        touch: true,
+        psram: true,
+    }
+}
+
 /// What one set of `dsn new`'s answers writes: the golden sizes, whether
-/// the X3's walks and the touch-only ones stay, and the README's pictures.
+/// the walks with keys alone and the touch-only ones stay, and the README's
+/// pictures.
 struct Variant {
     requires: &'static [&'static str],
-    /// The readers ticked; `None`: every one the answers allow.
-    readers: Option<&'static [Board]>,
+    /// The devices ticked, by id (`own`: [`own_device`]); `None`: every one
+    /// dsn knows that the answers allow.
+    devices: Option<&'static [&'static str]>,
     goldens: &'static str,
-    x3_walks: bool,
+    /// The scenarios' `sizes`, when it is not the template's.
+    sizes: Option<&'static str>,
+    keys_walks: bool,
     touch_walks: bool,
     pictures: &'static [&'static str],
 }
 
-const VARIANTS: [Variant; 8] = [
-    // The defaults: keys and touch, no PSRAM, every reader (as --yes).
+const VARIANTS: [Variant; 10] = [
+    // The defaults: keys and touch, no PSRAM, every device (as --yes).
     Variant {
         requires: &[],
-        readers: None,
+        devices: None,
         goldens: r#"goldens = ["480x800", "528x792", "552x768"]"#,
-        x3_walks: true,
+        sizes: None,
+        keys_walks: true,
         touch_walks: true,
         pictures: &["three-by-keys.png", "root@552x768.png"],
     },
     Variant {
         requires: &["touch"],
-        readers: None,
+        devices: None,
         goldens: r#"goldens = ["480x800", "552x768"]"#,
-        x3_walks: false,
+        sizes: None,
+        keys_walks: false,
         touch_walks: true,
         pictures: &["three-by-keys.png", "root@552x768.png"],
     },
     Variant {
         requires: &["buttons"],
-        readers: None,
+        devices: None,
         goldens: r#"goldens = ["480x800", "528x792", "552x768"]"#,
-        x3_walks: true,
+        sizes: None,
+        keys_walks: true,
         touch_walks: false,
         pictures: &["three-by-keys.png", "root@552x768.png"],
     },
     Variant {
         requires: &["psram"],
-        readers: None,
+        devices: None,
         goldens: r#"goldens = ["480x800", "552x768"]"#,
-        x3_walks: false,
+        sizes: None,
+        keys_walks: false,
         touch_walks: true,
         pictures: &["three-by-keys.png", "root@552x768.png"],
     },
     Variant {
         requires: &[],
-        readers: Some(&[Board::X4]),
+        devices: Some(&["x4"]),
         goldens: r#"goldens = ["480x800"]"#,
-        x3_walks: false,
+        sizes: None,
+        keys_walks: false,
         touch_walks: false,
         pictures: &["three-by-keys.png"],
     },
     Variant {
         requires: &[],
-        readers: Some(&[Board::EegoA4]),
+        devices: Some(&["eego_a4"]),
         goldens: r#"goldens = ["552x768"]"#,
-        x3_walks: false,
+        sizes: None,
+        keys_walks: false,
         touch_walks: true,
         pictures: &["root@552x768.png"],
     },
     Variant {
         requires: &[],
-        readers: Some(&[Board::X3]),
+        devices: Some(&["x3"]),
         goldens: r#"goldens = ["528x792"]"#,
-        x3_walks: true,
+        sizes: None,
+        keys_walks: true,
         touch_walks: false,
         pictures: &["x3-add@528x792.png"],
     },
     Variant {
         requires: &["touch", "psram"],
-        readers: Some(&[Board::Picco, Board::Sticky]),
+        devices: Some(&["picco", "sticky"]),
         goldens: r#"goldens = ["480x800"]"#,
-        x3_walks: false,
+        sizes: None,
+        keys_walks: false,
         touch_walks: true,
         pictures: &["three-by-keys.png"],
+    },
+    // The X4 and the EEGO A4, ticked from the defaults.
+    Variant {
+        requires: &[],
+        devices: Some(&["x4", "eego_a4"]),
+        goldens: r#"goldens = ["480x800", "552x768"]"#,
+        sizes: None,
+        keys_walks: false,
+        touch_walks: true,
+        pictures: &["three-by-keys.png", "root@552x768.png"],
+    },
+    // A device of the user's own alone: touch only, at a screen the
+    // template does not run at, which the scenarios' sizes gain.
+    Variant {
+        requires: &[],
+        devices: Some(&["own"]),
+        goldens: r#"goldens = ["600x960"]"#,
+        sizes: Some("sizes = 480x800 800x480 552x768 1448x1072 600x960"),
+        keys_walks: false,
+        touch_walks: true,
+        pictures: &[],
     },
 ];
 
 fn variant_app(variant: &Variant) -> NewApp {
     let mut made = app("word-game", "Word Game");
     made.manifest.requires = variant.requires.iter().map(ToString::to_string).collect();
-    made.readers = match variant.readers {
-        Some(boards) => READERS
-            .into_iter()
-            .filter(|reader| boards.contains(&reader.board))
+    made.devices = match variant.devices {
+        Some(ids) => ids
+            .iter()
+            .map(|id| match *id {
+                "own" => own_device(),
+                id => listed_by_id(id).unwrap().clone(),
+            })
             .collect(),
-        None => readers_for(&made.manifest.requires),
+        None => devices_for(&made.manifest.requires, listed()),
     };
     made
 }
@@ -179,7 +228,7 @@ fn the_answers_decide_the_goldens_the_walks_and_the_pictures() {
     let scenarios = "tests/tally.scenarios";
     for variant in &VARIANTS {
         let made = variant_app(variant);
-        let label = format!("{:?} on {:?}", variant.requires, variant.readers);
+        let label = format!("{:?} on {:?}", variant.requires, variant.devices);
         let (_, settings) = render("dsn.toml", template("dsn.toml"), &made);
         assert!(
             settings.lines().any(|line| line == variant.goldens),
@@ -188,7 +237,15 @@ fn the_answers_decide_the_goldens_the_walks_and_the_pictures() {
         assert!(settings.starts_with("#:schema https://"), "{label}");
         let (_, walks) = render(scenarios, template(scenarios), &made);
         assert!(walks.contains("walk root "), "{label}: the keys walks stay");
-        assert_eq!(walks.contains("board=buttons"), variant.x3_walks, "{label}");
+        assert_eq!(
+            walks.contains("board=buttons"),
+            variant.keys_walks,
+            "{label}"
+        );
+        let sizes = variant
+            .sizes
+            .unwrap_or("sizes = 480x800 800x480 552x768 1448x1072");
+        assert!(walks.lines().any(|line| line == sizes), "{label}: {walks}");
         assert_eq!(
             walks.contains("board=touch"),
             variant.touch_walks,
@@ -245,45 +302,68 @@ fn how_it_is_driven_and_psram_make_requires() {
         }
     }
     assert_eq!(requires(Driven::KeysAndTouch, false), Vec::<String>::new());
-    let boards = |requires: &[String]| -> Vec<Board> {
-        readers_for(requires)
-            .iter()
-            .map(|reader| reader.board)
+    let ids = |requires: &[String]| -> Vec<String> {
+        devices_for(requires, listed())
+            .into_iter()
+            .map(|device| device.id)
             .collect()
     };
-    let every: Vec<Board> = READERS.iter().map(|reader| reader.board).collect();
-    assert_eq!(boards(&[]), every);
+    let every: Vec<String> = listed().iter().map(|device| device.id.clone()).collect();
+    assert_eq!(ids(&[]), every);
     assert_eq!(
-        boards(&requires(Driven::KeysOnly, false)),
+        ids(&requires(Driven::KeysOnly, false)),
         every,
-        "every reader has keys"
+        "every device dsn knows has keys"
     );
-    let large = [Board::X4Pro, Board::Picco, Board::EegoA4, Board::Sticky];
-    assert_eq!(boards(&requires(Driven::TouchOnly, false)), large);
-    assert_eq!(boards(&requires(Driven::KeysAndTouch, true)), large);
+    let with_touch = [
+        "picco",
+        "eego_a4",
+        "papermono",
+        "metalio_eink4",
+        "sticky",
+        "x4pro",
+    ];
+    assert_eq!(ids(&requires(Driven::TouchOnly, false)), with_touch);
+    let with_psram: Vec<&str> = every
+        .iter()
+        .map(String::as_str)
+        .filter(|id| !["x3", "x4"].contains(id))
+        .collect();
+    assert_eq!(ids(&requires(Driven::KeysAndTouch, true)), with_psram);
+    let own = vec![own_device()];
+    assert_eq!(
+        devices_for(&requires(Driven::KeysOnly, false), &own),
+        Vec::<Device>::new(),
+        "no keys"
+    );
+    assert_eq!(devices_for(&requires(Driven::TouchOnly, true), &own), own);
 }
 
 #[test]
-fn every_board_is_a_reader_with_a_screen() {
-    for board in Board::value_variants() {
-        let reader = READERS.iter().find(|reader| reader.board == *board);
-        let reader = reader.unwrap_or_else(|| panic!("{board:?} is not among the readers"));
-        assert!(parse_size(reader.screen).is_some(), "{board:?}");
-    }
-    let sizes = golden_sizes(&READERS);
-    assert_eq!(sizes, ["480x800", "528x792", "552x768"]);
-    assert_eq!(golden_sizes(&READERS[1..2]), ["480x800"]);
+fn golden_sizes_put_480x800_first_then_the_smaller() {
+    assert_eq!(golden_sizes(listed()), ["480x800", "528x792", "552x768"]);
+    let x4 = listed_by_id("x4").unwrap().clone();
+    assert_eq!(golden_sizes(std::slice::from_ref(&x4)), ["480x800"]);
+    let mut some = vec![own_device(), listed_by_id("eego_a4").unwrap().clone()];
+    assert_eq!(golden_sizes(&some), ["552x768", "600x960"]);
+    some.push(x4);
+    assert_eq!(golden_sizes(&some), ["480x800", "552x768", "600x960"]);
+    assert_eq!(
+        listed_by_id("x3").unwrap().screen,
+        KEYS_WALKS_SCREEN,
+        "the walks with keys alone run at the X3's screen"
+    );
 }
 
 #[test]
-fn a_reader_that_cannot_run_the_app_is_refused() {
+fn a_device_that_cannot_run_the_app_is_refused() {
     let mut made = app("word-game", "Word Game");
     made.manifest.requires = vec!["touch".into()];
-    let scratch = std::env::temp_dir().join(format!("dsn-new-readers-{}", std::process::id()));
+    let scratch = std::env::temp_dir().join(format!("dsn-new-devices-{}", std::process::id()));
     made.folder = scratch.join("word-game");
     assert!(create(&made).is_err(), "the X3 has no touch");
-    made.readers.clear();
-    assert!(create(&made).is_err(), "no reader at all");
+    made.devices.clear();
+    assert!(create(&made).is_err(), "no device at all");
     assert!(!made.folder.exists(), "nothing is written");
 }
 
@@ -417,5 +497,66 @@ fn a_new_app_starts_at_its_packages_version() {
     assert!(
         template("Cargo.toml").lines().any(|text| text == line),
         "the template's Cargo.toml has {line}"
+    );
+}
+
+/// `--devices`: ids of the devices dsn knows or of the user's own, each one
+/// able to run the app.
+#[test]
+fn devices_are_named_by_id() {
+    let known: Vec<Device> = listed().iter().cloned().chain([own_device()]).collect();
+    let words = |list: &[&str]| -> Vec<String> { list.iter().map(ToString::to_string).collect() };
+    let ids = |devices: Vec<Device>| -> Vec<String> { devices.iter().map(Device::key).collect() };
+    let named = named_devices(&words(&["x4", "eego_a4"]), &[], &known).unwrap();
+    assert_eq!(ids(named), ["x4", "eego_a4"], "in the order named");
+    let own = named_devices(
+        &words(&["acme_reader_6", "x4pro"]),
+        &words(&["touch"]),
+        &known,
+    );
+    assert_eq!(ids(own.unwrap()), ["acme_reader_6", "x4pro"]);
+    let unknown = named_devices(&words(&["x5"]), &[], &known)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        unknown.contains("\"x5\" is not a device dsn knows")
+            && unknown.contains("x4pro")
+            && unknown.ends_with("acme_reader_6"),
+        "{unknown}"
+    );
+    let unable = named_devices(&words(&["x4"]), &words(&["touch"]), &known)
+        .unwrap_err()
+        .to_string();
+    assert!(
+        unable.starts_with("the Xteink X4 (x4) cannot run an app that requires touch: these can: ")
+            && unable.contains("acme_reader_6"),
+        "{unable}"
+    );
+    let keys_only = named_devices(&words(&["acme_reader_6"]), &words(&["buttons"]), &known);
+    assert!(keys_only.is_err(), "the user's device has no keys");
+}
+
+/// An app that requires psram links within 128 KB, and says why; any other
+/// keeps the template's 64 KB.
+#[test]
+fn an_app_that_requires_psram_links_within_128_kb() {
+    let config = ".cargo/config.toml";
+    let mut made = app("word-game", "Word Game");
+    let (_, every_board) = render(config, template(config), &made);
+    assert_eq!(every_board, template(config));
+    assert!(every_board.contains("--defsym=APP_MEM=65536"));
+    made.manifest.requires = vec!["psram".into()];
+    let (_, psram) = render(config, template(config), &made);
+    assert!(
+        psram.contains("\"-C\", \"link-arg=--defsym=APP_MEM=131072\","),
+        "{psram}"
+    );
+    assert!(
+        !psram.contains("65536") && !psram.contains("61,440"),
+        "{psram}"
+    );
+    assert!(
+        psram.contains("# dessen's link script, in at most 128 KB:"),
+        "{psram}"
     );
 }

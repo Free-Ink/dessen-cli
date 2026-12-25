@@ -1,6 +1,6 @@
 //! dsn's settings, kept between runs: where the emulator, each board's
-//! firmware and the card to start from are, and the sizes the screen tests
-//! keep goldens at. An app's own file (`dsn.toml` or
+//! firmware and the card to start from are, the sizes the screen tests
+//! keep goldens at, and the user's own devices for `dsn new`. An app's own file (`dsn.toml` or
 //! `.dsn.toml`) comes before the global `~/.config/dsn/config.toml`, key by
 //! key: `files` says where they are and how they add up.
 
@@ -13,6 +13,7 @@ use anyhow::{Result, bail};
 use clap::ValueEnum;
 use serde::{Deserialize, Serialize};
 
+use crate::devices::Device;
 use crate::emulator::Board;
 use crate::testing::engine::options::GOLDEN_SIZE;
 use crate::testing::spec::lines::parse_size;
@@ -32,6 +33,10 @@ pub struct Settings {
     pub install: InstallSettings,
     #[serde(default, skip_serializing_if = "TestSettings::is_empty")]
     pub test: TestSettings,
+    /// Devices of the user's own, which `dsn new` offers beside the ones
+    /// dsn knows: in the global settings alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub devices: Vec<Device>,
 }
 
 /// The `[test]` table: what `dsn test` keeps of the screens it draws.
@@ -115,7 +120,7 @@ pub struct Key {
 }
 
 /// Every key, in the order `dsn config show` lists them.
-pub const EVERY_KEY: [Key; 9] = [
+pub const EVERY_KEY: [Key; 10] = [
     Key {
         name: "emulator",
         what: "The eink-qemu command-line tool dsn run starts",
@@ -161,6 +166,11 @@ pub const EVERY_KEY: [Key; 9] = [
         what: "The screen sizes dsn test keeps goldens at",
         unset: "480x800 alone",
     },
+    Key {
+        name: "devices",
+        what: "Devices of your own that dsn new offers to test an app on, beside the ones dsn knows (global settings alone)",
+        unset: "the devices dsn knows alone",
+    },
 ];
 
 /// The settings' JSON Schema, `schemas/dsn.schema.json` in this repository:
@@ -204,6 +214,9 @@ impl Settings {
         }
         if let Some(goldens) = &self.test.goldens {
             entries.push(("test.goldens".to_string(), goldens.join(",")));
+        }
+        for device in &self.devices {
+            entries.push(("devices".to_string(), described(device)));
         }
         entries
     }
@@ -278,6 +291,9 @@ impl Settings {
         if over.test.goldens.is_some() {
             self.test.goldens.clone_from(&over.test.goldens);
         }
+        if !over.devices.is_empty() {
+            self.devices.clone_from(&over.devices);
+        }
     }
 
     /// Every path, changed by `change`: how a file's relative paths are
@@ -312,6 +328,7 @@ impl Settings {
             "install.home" => self.install.home = Some(switch(value)?),
             "install.eject" => self.install.eject = Some(switch(value)?),
             "test.goldens" => self.test.goldens = Some(golden_sizes(value.split(','))?),
+            "devices" => bail!("{DEVICES_BY_HAND}"),
             _ => match key.strip_prefix("firmware.") {
                 Some(board) => self.set_firmware(board, Path::new(value))?,
                 None => bail!("dsn has no setting {key}: the keys are {KEYS}"),
@@ -338,6 +355,7 @@ impl Settings {
             "install.home" => self.install.home.take().is_some(),
             "install.eject" => self.install.eject.take().is_some(),
             "test.goldens" => self.test.goldens.take().is_some(),
+            "devices" => bail!("{DEVICES_BY_HAND}"),
             _ => match key.strip_prefix("firmware.") {
                 Some(board) => self.firmware.remove(board).is_some(),
                 None => bail!("dsn has no setting {key}: the keys are {KEYS}"),
@@ -348,6 +366,28 @@ impl Settings {
         }
         Ok(())
     }
+}
+
+/// Why `dsn config` changes no device.
+const DEVICES_BY_HAND: &str = "dsn config does not change devices: dsn new adds one (its \
+                               \"Not listed\"), and the global file is where to change or \
+                               remove one (dsn config path --global)";
+
+/// A device of the user's own, as `dsn config show` lists it:
+/// `acme_reader_6: Acme Reader 6, 600x960, touch, PSRAM`.
+fn described(device: &Device) -> String {
+    let has = [
+        (device.buttons, "buttons"),
+        (device.touch, "touch"),
+        (device.psram, "PSRAM"),
+    ];
+    let mut words = vec![device.title(), device.screen.clone()];
+    words.extend(
+        has.iter()
+            .filter(|(present, _)| *present)
+            .map(|(_, word)| (*word).to_string()),
+    );
+    format!("{}: {}", device.key(), words.join(", "))
 }
 
 /// `path` from the current folder, absolute, after checking it is there.

@@ -88,17 +88,32 @@ its default ready (Return takes it):
   default: no `requires`), touch only (`requires` `touch`) or keys only
   (`buttons`).
 - **Whether it needs PSRAM:** no (the default), or yes (`requires`
-  `psram`: up to what a PSRAM board gives an app, and never on the Xteink
-  X3 or X4).
+  `psram`: never on the Xteink X3 or X4). Such an app links within 128 KB,
+  `--defsym=APP_MEM=131072` in its `.cargo/config.toml`, not 64 KB: one
+  line to raise, up to what a PSRAM board gives an app (4 MB), which `dsn
+  check` holds it to.
 - **Whether it is a Home screen launcher:** no (the default), or yes
   (`home`).
-- **The readers to test on,** a checklist (Space ticks) of the readers
-  that can run the app, each with its screen, all ticked: their screens are
-  the golden sizes in `dsn.toml`, and the walks on a board none of them has
-  are left out.
+- **The devices to test on,** a checklist (Space ticks) of the devices
+  that can run the app, each with its screen, all ticked: the ones dsn
+  knows ([`devices.toml`](configuration.md#devicestoml-the-devices-dsn-knows))
+  and your own. Their screens are the golden sizes in `dsn.toml`, and the
+  walks on a board none of them has are left out. The last entry, **Not
+  listed**, asks for a device dsn does not know: its brand, its name, its
+  screen in portrait (`600x960`), and whether it has buttons, touch and
+  PSRAM. It is saved in the global settings' `[[devices]]`
+  ([configuration.md](configuration.md#dsntoml-and-the-global-settings)),
+  marked "your own" the next time, and the app is tested on it as on any
+  other. It is for the screen tests alone: `dsn run` and `dsn flash` know
+  only their own boards.
 
 `--requires touch,buttons,psram` answers how it is driven and PSRAM at once,
-and `--home` the launcher question. Then it asks for the manifest's store
+`--home` the launcher question, and `--devices x4,eego_a4` the devices, by
+id: a known device's `id` in `devices.toml`, or for one of your own its
+brand and name in lower case, joined by `_` (`acme_reader_6`; `dsn config`
+shows it). An id dsn does not know, or a device that cannot run the app
+(`--requires touch` and the `x4`), is an error that lists the ones it can
+take. Then it asks for the manifest's store
 keys (see [the manifest](#the-manifest)):
 
 - **Author:** as `Name <email>`. Git's `user.name` and `user.email` are
@@ -114,8 +129,8 @@ keys (see [the manifest](#the-manifest)):
 `--id` give them on the command line. Last it shows the answers and asks
 whether to make the app; no makes nothing and exits 1. With `--yes`, or
 without a terminal (CI, a pipe), nothing is asked and every answer takes
-its default: no `requires` but the ones `--requires` names, every reader
-that can run the app, the author git's `user.name` without an email address
+its default: no `requires` but the ones `--requires` names, every device
+that can run the app (your own too), the author git's `user.name` without an email address
 (the manifest is published with the app), and the suggested identifier. The
 version is `0.1.0` in both `Cargo.toml` and `app.json`. The manifest's
 `$schema` and the `#:schema` line of `dsn.toml` let an editor complete their
@@ -126,7 +141,7 @@ The app is the Dessen CLI's `templates/xpui-app`, Tally, renamed:
 ```
 Cargo.toml, rust-toolchain.toml, .cargo/config.toml   how it builds
 app.json, <name>.png         its menu entry and its icon
-dsn.toml                     its golden sizes, one per reader's screen
+dsn.toml                     its golden sizes, one per device's screen
 src/main.rs                  its heap, stack and the screen it opens on
 src/model/                   the count and its words, as plain data
 src/views/                   the number over Reset and Add One
@@ -140,9 +155,10 @@ README.md, CHANGELOG.md
 
 Its walks run on a board with keys and touch, with touch alone, and with
 the Xteink X3's keys alone at 528x792; the walks on a board the app's
-`requires` rules out, or none of its readers has, are left out (touch or
+`requires` rules out, or none of its devices has, are left out (touch or
 psram rule out the X3, and buttons touch alone; the X3's walks need the X3
-picked, the touch-alone ones a reader with touch). It has no goldens: the first `dsn test` writes
+picked, the touch-alone ones a device with touch). A golden size no walk
+runs at, the screen of a device of your own, joins the scenarios' `sizes`. It has no goldens: the first `dsn test` writes
 them in `tests/golden/<name>/` and fails on purpose, so that someone looks
 at them. After that it passes `dsn check` (also `--budget`, after a build)
 with no warnings, and clippy.
@@ -292,8 +308,8 @@ tally (dessen API 1, RV32IM)
     stack       2,288 B  10.1 %  stack!(2288), rounded up to 16 bytes
 
   boards (every one: at most 61,440 B, 64 KB less a 4 KB buffer)
-    ok   X3, X4 (ESP32-C3, no PSRAM)
-    ok   X4 Pro, X4C, Sticky, Paper Mono, Metalio, EEGO A4, Picco (ESP32-S3, PSRAM)
+    ok   Xteink X3, Xteink X4 (ESP32-C3, no PSRAM)
+    ok   BOOX Picco, EEGO Reader A4, M5Stack Paper Mono, Metalio E-Ink 4, Seeed Sticky, Waveshare ESP32-S3-ePaper-3.97, Xteink X4 Classic, Xteink X4 Pro (ESP32-S3, PSRAM)
 
   largest functions and data
       2,218 B  function <xpui::screen::runtime::Runtime<dyn xpui::screen::runtime::page::Page<tally::screen::Msg>>>::build
@@ -319,9 +335,10 @@ Each line of the report means:
 - **boards:** every board holds an app to the 61,440 B ceiling: apps must
   run on boards without PSRAM. An app that `requires` `psram` is held to
   what a PSRAM board gives it instead, and a board without PSRAM says
-  `unsupported: the app requires psram`. The boards are CrossPoint's: the
-  ESP32-C3 ones (X3, X4) have no PSRAM; every ESP32-S3 one (X4 Pro, X4C,
-  Sticky, Paper Mono, Metalio E-Ink 4, EEGO A4, Picco) has it.
+  `unsupported: the app requires psram`. The boards are the devices dsn
+  knows ([`devices.toml`](configuration.md#devicestoml-the-devices-dsn-knows)),
+  one line for each chip: the ESP32-C3 ones (X3, X4) have no PSRAM; every
+  ESP32-S3 one has it.
 - **largest:** the biggest functions and data, demangled, to know where to
   cut. `--top N` lists more.
 - **peaks** (`--peaks`): the dessen runtime fills the heap and the stack with

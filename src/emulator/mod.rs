@@ -47,16 +47,12 @@ impl Board {
         }
     }
 
-    /// What the board gives an app, for the manifest's `requires`: every
-    /// CrossPoint board delivers buttons (`hasButtons` is always on); touch
-    /// and PSRAM as its build has them (`platformio.ini`, `BoardConfig.h`).
+    /// What the board gives an app, for the manifest's `requires`: its
+    /// entry in `devices.toml`, by its name.
     pub fn has(self) -> crate::runtime::options::Board {
-        let large = !matches!(self, Board::X3 | Board::X4);
-        crate::runtime::options::Board {
-            touch: large,
-            buttons: true,
-            psram: large,
-        }
+        crate::devices::listed_by_id(self.name())
+            .unwrap_or_else(|| panic!("{} is not in devices.toml", self.name()))
+            .has()
     }
 
     /// Whether eink-qemu has a machine for it (`--machine`, the page's `device`).

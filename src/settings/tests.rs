@@ -366,6 +366,18 @@ fn sample(property: &serde_json::Value) -> String {
     match property["type"].as_str().unwrap() {
         "string" => "\"somewhere\"".into(),
         "boolean" => "true".into(),
+        "array" if property["items"]["type"] == "object" => {
+            let fields: Vec<String> = property["items"]["properties"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(key, value)| match value["type"].as_str().unwrap() {
+                    "boolean" => format!("{key} = true"),
+                    _ => format!("{key} = \"{}\"", value["examples"][0].as_str().unwrap()),
+                })
+                .collect();
+            format!("[{{ {} }}]", fields.join(", "))
+        }
         "array" => "[\"480x800\"]".into(),
         "object" => format!(
             "{{ {} = \"somewhere\" }}",
@@ -395,6 +407,16 @@ fn every_setting() -> Settings {
         test: crate::settings::TestSettings {
             goldens: Some(vec!["480x800".into()]),
         },
+        devices: vec![crate::devices::Device {
+            id: String::new(),
+            brand: "Acme".into(),
+            name: "Reader 6".into(),
+            screen: "600x960".into(),
+            chip: String::new(),
+            buttons: false,
+            touch: true,
+            psram: true,
+        }],
     }
 }
 
@@ -452,7 +474,17 @@ fn a_file_with_every_key_of_the_schema_is_read() {
     let written: toml::Table = toml::from_str(&toml::to_string(&every_setting()).unwrap()).unwrap();
     for (name, value) in &written {
         let property = &properties[name.as_str()];
-        if let (Some(table), Some(inner)) = (value.as_table(), property.get("properties")) {
+        let inner = property
+            .get("properties")
+            .or_else(|| property["items"].get("properties"));
+        let tables: Vec<&toml::Table> = match value {
+            toml::Value::Table(table) => vec![table],
+            toml::Value::Array(items) => items.iter().filter_map(toml::Value::as_table).collect(),
+            _ => Vec::new(),
+        };
+        // A board's firmware is a table of any board's name.
+        let Some(inner) = inner else { continue };
+        for table in tables {
             for key in table.keys() {
                 assert!(
                     inner.get(key).is_some(),
@@ -493,7 +525,7 @@ fn the_schema_names_the_boards_dsn_knows() {
 
 #[test]
 fn every_key_is_set_and_unset_by_its_name() {
-    for key in &EVERY_KEY {
+    for key in EVERY_KEY.iter().filter(|key| key.name != "devices") {
         let name = key.name.replace("<board>", "x4");
         let value = match name.as_str() {
             "run.board" => "x4",
@@ -536,5 +568,60 @@ fn a_settings_file_keeps_its_schema_line() {
     let written = std::fs::read_to_string(&global).unwrap();
     assert!(written.starts_with("#:schema ./mine.json\n"), "{written}");
     assert!(written.contains("home = true"), "{written}");
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+/// `[[devices]]` is the global file's alone, and `dsn config` changes no
+/// device: `dsn new` adds one, the file is where to remove one.
+#[test]
+fn devices_are_listed_not_set() {
+    let mut settings = every_setting();
+    for change in [settings.set("devices", "x"), settings.unset("devices")] {
+        let problem = change.unwrap_err().to_string();
+        assert!(problem.contains("dsn new adds one"), "{problem}");
+    }
+    let shown: Vec<(String, String)> = settings
+        .entries()
+        .into_iter()
+        .filter(|(key, _)| key == "devices")
+        .collect();
+    assert_eq!(
+        shown,
+        [(
+            "devices".to_string(),
+            "acme_reader_6: Acme Reader 6, 600x960, touch, PSRAM".to_string()
+        )]
+    );
+    assert!(
+        !settings
+            .unset_lines()
+            .iter()
+            .any(|line| line.starts_with("# devices "))
+    );
+    let root = std::env::temp_dir().join(format!("dsn-devices-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let global = root.join("config.toml");
+    let mut layers = crate::settings::files::Layers::load_at(None, global.clone()).unwrap();
+    layers
+        .target(true)
+        .settings
+        .devices
+        .clone_from(&settings.devices);
+    layers.target(true).save().unwrap();
+    let written = std::fs::read_to_string(&global).unwrap();
+    assert!(
+        written.contains("[[devices]]\nbrand = \"Acme\""),
+        "{written}"
+    );
+    let again = crate::settings::files::Layers::load_at(None, global.clone()).unwrap();
+    assert_eq!(again.global.settings.devices, settings.devices);
+    let app = root.join("app");
+    std::fs::create_dir_all(&app).unwrap();
+    std::fs::write(app.join("dsn.toml"), &written).unwrap();
+    let refused = crate::settings::files::Layers::load_at(Some(&app), global.clone());
+    assert!(refused.is_err(), "an app's file keeps no devices");
+    std::fs::write(&global, written.replace("600x960", "960x600")).unwrap();
+    assert!(crate::settings::files::Layers::load_at(None, global).is_err());
     std::fs::remove_dir_all(&root).unwrap();
 }

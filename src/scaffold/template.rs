@@ -2,8 +2,9 @@
 
 use std::path::PathBuf;
 
+use crate::report::boards::{APP_MEMORY, PSRAM_LINK, ceiling};
 use crate::scaffold::NewApp;
-use crate::scaffold::choices::{golden_sizes, keeps_touch_walks, keeps_x3_walks};
+use crate::scaffold::choices::{golden_sizes, keeps_keys_walks, keeps_touch_walks};
 use crate::scaffold::names::type_name;
 use crate::testing::engine::options::GOLDEN_SIZE;
 
@@ -77,16 +78,19 @@ pub(super) fn render(path: &str, text: &str, app: &NewApp) -> (PathBuf, String) 
         "src/screen.rs" => text
             .replace(&quoted_template, &quoted_title)
             .replace(TEMPLATE_TITLE, &type_name(name)),
-        "tests/tally.scenarios" => for_boards(text, app)
+        "tests/tally.scenarios" => with_sizes(&for_boards(text, app), &golden_sizes(&app.devices))
             .replace(TEMPLATE_TITLE, title)
             .replace(TEMPLATE_NAME, name),
-        "README.md" => with_pictures(text, &golden_sizes(&app.readers))
+        "README.md" => with_pictures(text, &golden_sizes(&app.devices))
             .replace(TEMPLATE_TITLE, title)
             .replace(TEMPLATE_NAME, name),
         "Cargo.toml" | "tests/unit/Cargo.toml" => text
             .replace(TEMPLATE_TITLE, title)
             .replace(TEMPLATE_NAME, name),
-        "dsn.toml" => with_goldens(text, &golden_sizes(&app.readers)),
+        "dsn.toml" => with_goldens(text, &golden_sizes(&app.devices)),
+        ".cargo/config.toml" if app.manifest.requires.iter().any(|need| need == "psram") => {
+            with_psram_link(text)
+        }
         _ => text.to_string(),
     };
     let path = path.replace(
@@ -96,8 +100,30 @@ pub(super) fn render(path: &str, text: &str, app: &NewApp) -> (PathBuf, String) 
     (PathBuf::from(path), rendered)
 }
 
+/// The template's link settings for an app that requires psram: linked
+/// within [`PSRAM_LINK`], not 64 KB, and a comment that says why.
+fn with_psram_link(config: &str) -> String {
+    let every_board = "# dessen's link script, in at most the 64 KB a dessen app gets: the link fails\n\
+                       # past APP_MEM. `dsn check` holds what it asks for to 61,440 B, the ceiling of\n\
+                       # every board.\n";
+    let psram = format!(
+        "# dessen's link script, in at most {} KB: the link fails past APP_MEM. The\n\
+         # app requires psram, so it runs on devices with PSRAM alone, which give an\n\
+         # app up to {} MB; {} KB is what dsn new links it within, and dsn's\n\
+         # screen tests run it there. Raise APP_MEM below for more: `dsn check`\n\
+         # holds it to what a PSRAM device gives an app.\n",
+        PSRAM_LINK / 1024,
+        ceiling(true) / (1024 * 1024),
+        PSRAM_LINK / 1024,
+    );
+    config.replace(every_board, &psram).replace(
+        &format!("--defsym=APP_MEM={APP_MEMORY}"),
+        &format!("--defsym=APP_MEM={PSRAM_LINK}"),
+    )
+}
+
 /// The settings with `goldens` at `sizes`.
-fn with_goldens(settings: &str, sizes: &[&str]) -> String {
+fn with_goldens(settings: &str, sizes: &[String]) -> String {
     let quoted: Vec<String> = sizes.iter().map(|size| format!("\"{size}\"")).collect();
     let goldens = format!("goldens = [{}]", quoted.join(", "));
     settings
@@ -116,7 +142,7 @@ fn with_goldens(settings: &str, sizes: &[&str]) -> String {
 
 /// The README with the first [`PICTURES`] of its pictures of goldens that
 /// the app has: one at a size it keeps none at is left out.
-fn with_pictures(readme: &str, sizes: &[&str]) -> String {
+fn with_pictures(readme: &str, sizes: &[String]) -> String {
     let mut shown = 0;
     readme
         .split_inclusive('\n')
@@ -129,7 +155,7 @@ fn with_pictures(readme: &str, sizes: &[&str]) -> String {
                 .rsplit_once('@')
                 .and_then(|(_, rest)| rest.strip_suffix(".png"))
                 .unwrap_or(GOLDEN_SIZE);
-            let kept = sizes.contains(&size) && shown < PICTURES;
+            let kept = sizes.iter().any(|kept| kept == size) && shown < PICTURES;
             shown += usize::from(kept);
             kept
         })
@@ -140,20 +166,53 @@ fn with_pictures(readme: &str, sizes: &[&str]) -> String {
 const PICTURES: usize = 2;
 
 /// The scenarios without the paragraphs (walks between blank lines) on a
-/// board the app does not need tests on: the X3's, `board=buttons`, unless
-/// the X3 is among its readers and can run it; the touch-only one,
-/// `board=touch`, when it requires keys or none of its readers has touch.
+/// board the app does not need tests on: the ones with keys alone,
+/// `board=buttons`, unless a device with keys alone at their screen (the
+/// Xteink X3's) is among its devices and can run it; the touch-only ones,
+/// `board=touch`, when it requires keys or none of its devices has touch.
 fn for_boards(scenarios: &str, app: &NewApp) -> String {
     let requires = &app.manifest.requires;
-    let x3_walks = keeps_x3_walks(requires, &app.readers);
-    let touch_walks = keeps_touch_walks(requires, &app.readers);
+    let keys_walks = keeps_keys_walks(requires, &app.devices);
+    let touch_walks = keeps_touch_walks(requires, &app.devices);
     scenarios
         .split("\n\n")
         .filter(|paragraph| {
-            let left_out_x3 = !x3_walks && paragraph.contains("board=buttons");
+            let left_out_keys = !keys_walks && paragraph.contains("board=buttons");
             let left_out_touch = !touch_walks && paragraph.contains("board=touch");
-            !left_out_x3 && !left_out_touch
+            !left_out_keys && !left_out_touch
         })
         .collect::<Vec<_>>()
         .join("\n\n")
+}
+
+/// The scenarios with each golden size no walk runs at added to the file's
+/// `sizes`, so its goldens are compared: a device's screen the template
+/// does not run at.
+fn with_sizes(scenarios: &str, goldens: &[String]) -> String {
+    let run: Vec<&str> = scenarios
+        .split_whitespace()
+        .filter_map(|word| word.strip_prefix("sizes="))
+        .flat_map(|sizes| sizes.split(','))
+        .chain(
+            scenarios
+                .lines()
+                .filter_map(|line| line.strip_prefix("sizes = "))
+                .flat_map(str::split_whitespace),
+        )
+        .collect();
+    let missing: Vec<&str> = goldens
+        .iter()
+        .map(String::as_str)
+        .filter(|size| !run.contains(size))
+        .collect();
+    if missing.is_empty() {
+        return scenarios.to_string();
+    }
+    scenarios
+        .split_inclusive('\n')
+        .map(|line| match line.strip_prefix("sizes = ") {
+            Some(sizes) => format!("sizes = {} {}\n", sizes.trim_end(), missing.join(" ")),
+            None => line.to_string(),
+        })
+        .collect()
 }

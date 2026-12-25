@@ -107,6 +107,14 @@ impl Layer {
                 file.display()
             )
         })?;
+        if root.is_some() && !settings.devices.is_empty() {
+            bail!(
+                "{}: [[devices]] belong in the global settings (dsn config path --global)",
+                file.display()
+            );
+        }
+        crate::devices::check_own(&settings.devices)
+            .with_context(|| format!("{}: [[devices]]", file.display()))?;
         if let Some(root) = &root {
             settings.map_paths(|path| {
                 if path.is_relative() {

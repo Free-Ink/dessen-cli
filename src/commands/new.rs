@@ -1,8 +1,10 @@
 //! `dsn new`: a new app, from dessen-tooling's template. `dsn new NAME` makes
 //! it in a new folder; `dsn new` alone makes it in the current folder, empty,
 //! and names it after the folder. It asks for what the menu shows, how the
-//! app is driven, what it needs, the readers to test it on and who makes it,
-//! offering what git knows, then shows the answers to confirm. A flag skips
+//! app is driven, what it needs, the devices to test it on and who makes it,
+//! offering what git knows, then shows the answers to confirm. A device
+//! dsn does not list is asked for ("Not listed") and kept in the global
+//! settings for the next time. A flag skips
 //! its question; `--yes`, or no terminal, takes every default.
 
 use std::path::{Path, PathBuf};
@@ -11,15 +13,18 @@ use std::process::ExitCode;
 use anyhow::{Context, Result, bail, ensure};
 use clap::Args;
 
+use crate::devices::{self, Device, check_screen, same_title};
 use crate::project::manifest::store::{is_id, is_person, is_website};
 use crate::project::manifest::{Manifest, REQUIREMENTS, SCHEMA};
-use crate::report::boards::{CEILING, ceiling};
+use crate::report::boards::{CEILING, PSRAM_LINK};
 use crate::scaffold::author::{email_of, git_author, id_from, stand_in_id};
-use crate::scaffold::choices::{Driven, golden_sizes, readers_for, requires};
+use crate::scaffold::choices::{
+    Driven, can_run, devices_for, golden_sizes, named_devices, requires,
+};
 use crate::scaffold::names::{check_name, check_title, name_from_folder, title_from};
-use crate::scaffold::readers::Reader;
 use crate::scaffold::template::icon_name;
 use crate::scaffold::{FIRST_VERSION, NewApp};
+use crate::settings::files::{Layers, global_path};
 use crate::{prompt, scaffold};
 
 /// What the menu shows under the title until the app's author says better.
@@ -31,6 +36,9 @@ const NONE: &str = "-";
 const PERSON: &str = "a name, or a name and an email address: Ana Lima <ana@example.org>";
 const WEBSITE: &str = "a web address (https://…)";
 const ID: &str = "a reverse-DNS identifier, as org.example.word-game";
+
+/// The last entry of the devices to test on: one dsn does not list.
+const NOT_LISTED: &str = "Not listed: a device of your own";
 
 /// Where every key of the files `dsn new` writes is explained.
 const REFERENCE: &str = "https://github.com/Free-Ink/dessen-cli/blob/main/docs/configuration.md";
@@ -55,6 +63,11 @@ pub struct Arguments {
     /// not given)
     #[arg(long)]
     home: bool,
+    /// The devices to test on, by id: `x4,eego_a4` (comma-separated; one
+    /// of your own by its brand and name, `acme_reader_6`; asked for, if
+    /// not given: every one that can run the app)
+    #[arg(long, value_delimiter = ',', value_name = "IDS")]
+    devices: Vec<String>,
     /// An author, as "Ana Lima <ana@example.org>"; once for each (asked
     /// for; git's user.name if not)
     #[arg(long = "author", value_name = "PERSON")]
@@ -108,11 +121,7 @@ pub fn run(arguments: Arguments) -> Result<ExitCode> {
                 &["No", "Yes: it is a launcher"],
                 0,
             )? == 1);
-    let readers = if asking {
-        ask_readers(&requires)?
-    } else {
-        readers_for(&requires)
-    };
+    let devices = devices(&arguments.devices, &requires, asking)?;
     let authors = if !arguments.authors.is_empty() {
         let mut authors = Vec::new();
         for author in arguments.authors {
@@ -160,7 +169,7 @@ pub fn run(arguments: Arguments) -> Result<ExitCode> {
             requires,
             home,
         },
-        readers,
+        devices,
         folder,
     };
     if asking {
@@ -180,33 +189,152 @@ fn ask_requires() -> Result<Vec<String>> {
     let driven: Vec<&str> = Driven::ALL.iter().map(|driven| driven.words()).collect();
     let driven = Driven::ALL[prompt::choose("How is it driven?", &driven, 0)?];
     let without = format!(
-        "No: {} KB at most, which every reader gives",
+        "No: {} KB at most, which every device gives",
         CEILING / 1024
     );
+    let lacking: Vec<String> = devices::listed()
+        .iter()
+        .filter(|device| !device.psram)
+        .map(Device::title)
+        .collect();
     let with = format!(
-        "Yes: up to {} MB, on readers with PSRAM (not the Xteink X3 or X4)",
-        ceiling(true) / (1024 * 1024)
+        "Yes: up to {} KB, on devices with PSRAM (not the {})",
+        PSRAM_LINK / 1024,
+        lacking.join(" or ")
     );
     let psram = prompt::choose("Does it need PSRAM?", &[&without, &with], 0)? == 1;
     Ok(requires(driven, psram))
 }
 
-/// The readers to test on, of those that can run an app that requires
-/// these: every one of them unless the answer leaves some out.
-fn ask_readers(requires: &[String]) -> Result<Vec<Reader>> {
-    let readers = readers_for(requires);
-    let labels: Vec<String> = readers.iter().map(|reader| reader.label()).collect();
-    loop {
-        let picked = prompt::choose_many(
-            "Readers to test on (Space ticks, Return accepts)",
-            &labels,
-            &vec![true; readers.len()],
-        )?;
-        if !picked.is_empty() {
-            return Ok(picked.into_iter().map(|index| readers[index]).collect());
-        }
-        eprintln!("  tick one reader at least");
+/// The devices to test on: the ones `--devices` names, else the answer to
+/// the checklist, else every one that can run the app.
+fn devices(named: &[String], requires: &[String], asking: bool) -> Result<Vec<Device>> {
+    let known = known_devices()?;
+    if !named.is_empty() {
+        named_devices(named, requires, &known)
+    } else if asking {
+        ask_devices(requires, known)
+    } else {
+        Ok(devices_for(requires, &known))
     }
+}
+
+/// The devices dsn knows, then the user's own from the global settings.
+fn known_devices() -> Result<Vec<Device>> {
+    let layers = Layers::load_at(None, global_path()?)?;
+    Ok(devices::listed()
+        .iter()
+        .cloned()
+        .chain(layers.global.settings.devices)
+        .collect())
+}
+
+/// The devices to test on, of those that can run an app that requires
+/// these: every one of them unless the answer leaves some out. The last
+/// entry, "Not listed", asks for one more and saves it.
+fn ask_devices(requires: &[String], mut known: Vec<Device>) -> Result<Vec<Device>> {
+    loop {
+        let offered = devices_for(requires, &known);
+        let mut labels: Vec<String> = offered.iter().map(Device::label).collect();
+        labels.push(NOT_LISTED.to_string());
+        let mut ticked = vec![true; offered.len()];
+        ticked.push(false);
+        let picked = prompt::choose_many(
+            "Devices to test on (Space ticks, Return accepts)",
+            &labels,
+            &ticked,
+        )?;
+        let mut chosen: Vec<Device> = picked
+            .iter()
+            .filter_map(|index| offered.get(*index).cloned())
+            .collect();
+        if picked.contains(&offered.len()) {
+            let device = ask_device(requires, &known)?;
+            let file = save_own(&device)?;
+            eprintln!(
+                "  saved in {}: the next dsn new lists it (edit the file to change or remove it)",
+                file.display()
+            );
+            if can_run(requires, &device) {
+                chosen.push(device.clone());
+            } else {
+                eprintln!(
+                    "  the {} cannot run an app that requires {}: not tested on",
+                    device.title(),
+                    requires.join(", ")
+                );
+            }
+            known.push(device);
+        }
+        if !chosen.is_empty() {
+            return Ok(chosen);
+        }
+        eprintln!("  tick one device at least");
+    }
+}
+
+/// A device dsn does not list: its brand and name, its screen, and what it
+/// has, each asked with what the app needs as the default.
+fn ask_device(requires: &[String], known: &[Device]) -> Result<Device> {
+    let needs = |word: &str| requires.iter().any(|need| need == word);
+    let brand = prompt::checked("Its brand, as Xteink", "", |answer| {
+        ensure!(!answer.is_empty(), "a brand, as Xteink");
+        Ok(())
+    })?;
+    let name = prompt::checked("Its name, without the brand, as X4 Pro", "", |answer| {
+        ensure!(!answer.is_empty(), "a name, as X4 Pro");
+        let device = Device {
+            id: String::new(),
+            brand: brand.clone(),
+            name: answer.to_string(),
+            screen: String::new(),
+            chip: String::new(),
+            buttons: false,
+            touch: false,
+            psram: false,
+        };
+        ensure!(
+            !known.iter().any(|other| same_title(other, &device)),
+            "the {} is listed already",
+            device.title()
+        );
+        Ok(())
+    })?;
+    let screen = prompt::checked("Its screen in portrait, WIDTHxHEIGHT", "", check_screen)?;
+    let (buttons, touch) = loop {
+        let buttons = yes_or_no("Has it buttons?", true)?;
+        let touch = yes_or_no("Has it a touch screen?", needs("touch"))?;
+        if buttons || touch {
+            break (buttons, touch);
+        }
+        eprintln!("  buttons or touch, one at least: an app is used by them");
+    };
+    let psram = yes_or_no("Has it PSRAM?", needs("psram"))?;
+    Ok(Device {
+        id: String::new(),
+        brand,
+        name,
+        screen,
+        chip: String::new(),
+        buttons,
+        touch,
+        psram,
+    })
+}
+
+/// Yes or no, from a menu, `default` selected.
+fn yes_or_no(question: &str, default: bool) -> Result<bool> {
+    Ok(prompt::choose(question, &["Yes", "No"], usize::from(!default))? == 0)
+}
+
+/// Adds a device to the global settings' `[[devices]]`; returns the file.
+fn save_own(device: &Device) -> Result<PathBuf> {
+    let mut layers = Layers::load_at(None, global_path()?)?;
+    let global = layers.target(true);
+    global.settings.devices.push(device.clone());
+    devices::check_own(&global.settings.devices)?;
+    global.save()?;
+    Ok(global.file.clone())
 }
 
 /// The answers, to confirm before anything is made.
@@ -214,7 +342,7 @@ fn summary(app: &NewApp) -> String {
     let manifest = &app.manifest;
     let none = || "none".to_string();
     let requires = &manifest.requires;
-    let readers: Vec<String> = app.readers.iter().map(|reader| reader.label()).collect();
+    let devices: Vec<String> = app.devices.iter().map(Device::label).collect();
     let rows = [
         ("Name", app.name.clone()),
         (
@@ -240,8 +368,8 @@ fn summary(app: &NewApp) -> String {
             "Home screen",
             if manifest.home { "yes" } else { "no" }.to_string(),
         ),
-        ("Readers", readers.join(", ")),
-        ("Goldens", golden_sizes(&app.readers).join(", ")),
+        ("Devices", devices.join(", ")),
+        ("Goldens", golden_sizes(&app.devices).join(", ")),
         (
             "Authors",
             if manifest.authors.is_empty() {

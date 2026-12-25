@@ -40,7 +40,7 @@ dsn install    # build, then copy it onto the reader's card
 ```
 
 `dsn new` asks a few questions (how the app is driven, whether it needs
-PSRAM, the readers to test on), then gives you a working app written with
+PSRAM, the devices to test on), then gives you a working app written with
 [XPUI](https://github.com/XPUI-Framework/xpui-framework), screen tests that pass, and a
 GitHub workflow that runs them, ready to change. Every key of the files it
 writes: [docs/configuration.md](docs/configuration.md).
@@ -103,6 +103,10 @@ you push a tag.
 
 On the Picco, `dsn flash` checks the reader's fingerprint, backs up the app slot and
 rehearses the write before it writes, and never touches the boot area.
+
+`dsn new` and `dsn report` know more devices than these, from
+[`devices.toml`](devices.toml); to add one, see
+[Adding a device](docs/configuration.md#adding-a-device).
 
 ## Documentation
 

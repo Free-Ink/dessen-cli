@@ -105,6 +105,60 @@
           ]
         }
       }
+    },
+    "devices": {
+      "description": "Devices of your own that dsn new offers to test an app on, beside the ones dsn knows (global settings alone). Unset: the devices dsn knows alone.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "brand",
+          "name",
+          "screen",
+          "buttons",
+          "touch",
+          "psram"
+        ],
+        "properties": {
+          "brand": {
+            "description": "Who makes it.",
+            "type": "string",
+            "minLength": 1,
+            "examples": [
+              "Acme"
+            ]
+          },
+          "name": {
+            "description": "As its maker names it, without the brand.",
+            "type": "string",
+            "minLength": 1,
+            "examples": [
+              "Reader 6"
+            ]
+          },
+          "screen": {
+            "description": "The screen, WIDTHxHEIGHT, in portrait (the width no more than the height).",
+            "type": "string",
+            "pattern": "^[1-9][0-9]*x[1-9][0-9]*$",
+            "examples": [
+              "600x960"
+            ]
+          },
+          "buttons": {
+            "description": "Whether it has buttons.",
+            "type": "boolean"
+          },
+          "touch": {
+            "description": "Whether it has a touch screen.",
+            "type": "boolean"
+          },
+          "psram": {
+            "description": "Whether it has PSRAM.",
+            "type": "boolean"
+          }
+        }
+      }
     }
   }
 }

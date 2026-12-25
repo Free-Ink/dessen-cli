@@ -7,16 +7,16 @@
 pub mod author;
 pub mod choices;
 pub mod names;
-pub mod readers;
 pub mod template;
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
-use crate::project::manifest::{Manifest, unmet};
+use crate::devices::Device;
+use crate::project::manifest::Manifest;
+use crate::scaffold::choices::can_run;
 use crate::scaffold::names::{check_name, check_title};
-use crate::scaffold::readers::Reader;
 use crate::scaffold::template::{ICON, TEMPLATE, render};
 
 /// A new app's version, in its manifest and in its Cargo.toml.
@@ -27,9 +27,9 @@ pub struct NewApp {
     /// The package, the binary and the app's folder on the card.
     pub name: String,
     pub manifest: Manifest,
-    /// The readers its screen tests are for: their screens are its golden
+    /// The devices its screen tests are for: their screens are its golden
     /// sizes, and the walks on a board none of them has are left out.
-    pub readers: Vec<Reader>,
+    pub devices: Vec<Device>,
     /// Where to make it.
     pub folder: PathBuf,
 }
@@ -38,17 +38,17 @@ pub struct NewApp {
 pub fn create(app: &NewApp) -> Result<Vec<PathBuf>> {
     check_name(&app.name)?;
     check_title(&app.manifest.title)?;
-    if app.readers.is_empty() {
-        bail!("no reader to test the app on: name one at least");
+    if app.devices.is_empty() {
+        bail!("no device to test the app on: name one at least");
     }
-    if let Some(reader) = app
-        .readers
+    if let Some(device) = app
+        .devices
         .iter()
-        .find(|reader| !unmet(&app.manifest.requires, reader.board.has()).is_empty())
+        .find(|device| !can_run(&app.manifest.requires, device))
     {
         bail!(
             "the {} cannot run an app that requires {}",
-            reader.title,
+            device.title(),
             app.manifest.requires.join(", ")
         );
     }

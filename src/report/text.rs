@@ -3,7 +3,7 @@
 use std::fmt::Write;
 
 use crate::image::header::instruction_set;
-use crate::report::boards::{BOARDS, CEILING, ceiling, ceiling_words};
+use crate::report::boards::{CEILING, boards, ceiling, ceiling_words};
 use crate::report::footprint::Footprint;
 use crate::report::numbers::{bytes, kilobytes, share};
 
@@ -77,7 +77,7 @@ impl Footprint {
                 bytes(CEILING)
             )
         };
-        for board in &BOARDS {
+        for board in boards() {
             let (mark, why) = if self.fits(board, requires_psram) {
                 ("ok  ", "")
             } else if requires_psram && !board.psram {

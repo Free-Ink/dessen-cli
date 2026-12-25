@@ -1,9 +1,9 @@
 #:schema https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/schemas/dsn.schema.json
 # dsn's settings for this app, before the global ones: every key is in the
 # Dessen CLI's docs/configuration.md. Screen-test goldens at the screens of
-# the readers the app is tested on: 480x800 (Xteink X4 and X4 Pro, BOOX
-# Picco, Sticky), the Xteink X3's 528x792 (its 792x528 panel in portrait)
-# and the EEGO A4's 552x768. A walk is compared at a size only when it runs
-# there (tests/*.scenarios: `sizes`).
+# the devices the app is tested on: 480x800 (most of them, the Xteink X4
+# and X4 Pro among them), the Xteink X3's 528x792 (its 792x528 panel in
+# portrait) and the EEGO Reader A4's 552x768. A walk is compared at a size
+# only when it runs there (tests/*.scenarios: `sizes`).
 [test]
 goldens = ["480x800", "528x792", "552x768"]

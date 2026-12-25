@@ -100,9 +100,9 @@ cd tests/unit && cargo test   # the unit tests
   buttons, and say which button is selected. They run at 480x800, 800x480,
   552x768 and 1448x1072 on a board with keys and touch, and with touch
   alone; the X3's walks run at its 528x792, keys alone. The goldens are kept
-  at the screens of the readers the app is tested on (`dsn.toml`): 480x800
-  (the Xteink X4 and X4 Pro, the BOOX Picco, the Sticky), the EEGO A4's
-  552x768 and the Xteink X3's 528x792. `dsn new` asks which readers, and
+  at the screens of the devices the app is tested on (`dsn.toml`): 480x800
+  (most of them, the Xteink X4 and X4 Pro among them), the EEGO Reader A4's
+  552x768 and the Xteink X3's 528x792. `dsn new` asks which devices, and
   leaves out the walks on a board the manifest's `requires` rules out or
   none of them has. The format is the Dessen CLI's `docs/scenarios.md`;
   the screen standards are in dessen's `docs/writing-apps.md`.

@@ -10,15 +10,16 @@ keywords = ["dessen", "e-paper", "e-reader", "freeink", "cli"]
 categories = ["command-line-utilities", "development-tools", "embedded", "cli"]
 publish = false
 
-# What `cargo package` puts in the crate: dsn's sources and template, and of
-# dessen and the FreeInk SDK (vendor/) only the files build.rs compiles, so
-# `cargo install dessen-cli` builds with nothing else checked out.
+# What `cargo package` puts in the crate: dsn's sources, template and list of
+# devices, and of dessen and the FreeInk SDK (vendor/) only the files build.rs
+# compiles, so `cargo install dessen-cli` builds with nothing else checked out.
 include = [
     "/Cargo.toml",
     "/Cargo.lock",
     "/README.md",
     "/LICENSE",
     "/build.rs",
+    "/devices.toml",
     "/src/**",
     "/native/**",
     "/docs/**",

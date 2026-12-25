@@ -4,7 +4,7 @@ What changed in each release of dsn, newest first. `dsn changelog --write`
 adds a release's section from the git history, to edit as you like. A tag's
 GitHub release takes its section as its notes.
 
-## Unreleased
+## 0.3.0
 
 - `dsn new` makes a complete app: model, views, unit tests, icon, goldens at
   three sizes and a budget that passes `dsn check --budget`; with no website
@@ -13,9 +13,19 @@ GitHub release takes its section as its notes.
 - `dsn new` asks a short form, with a default for each question: how the
   app is driven (keys and touch, touch only, keys only), whether it needs
   PSRAM, whether it is a Home screen launcher, and a checklist of the
-  readers to test on, whose screens become its golden sizes; then the
+  devices to test on, whose screens become its golden sizes; then the
   answers to confirm. Flags skip their questions; `--yes` or no terminal
   takes every default, as before.
+- The devices dsn knows are one file, `devices.toml` (brand, name, screen,
+  chip, buttons, touch, PSRAM), read by `dsn new` and `dsn report`, which
+  now lists the X4 Classic and the Waveshare ESP32-S3-ePaper-3.97 too; a
+  contributor adds one with a pull request to it alone. `dsn new`'s "Not
+  listed" asks for a device of your own and keeps it in the global
+  settings' `[[devices]]` for next time.
+- `dsn new --devices x4,eego_a4` names the devices to test on by id, your
+  own included, and refuses one it does not know or that cannot run the app.
+- An app `dsn new` makes that requires `psram` links within 128 KB
+  (`APP_MEM=131072`), not 64 KB.
 - docs/configuration.md lists every file and key of an app: `app.json`,
   `dsn.toml` and the global settings, the budget, `.cargo/config.toml`,
   `rust-toolchain.toml` and the scenario files.

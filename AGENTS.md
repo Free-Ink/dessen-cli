@@ -44,7 +44,9 @@ src/emulator/            dsn run; apps/: what goes on the card, built here or al
                          server/ (one origin: the page, firmware and card; the link)
   card/                  MBR + FAT32 card images (fatfs)
 src/scaffold/            dsn new: templates/xpui-app renamed; choices.rs: what the
-                         answers decide (requires, readers, goldens, walks)
+                         answers decide (requires, devices, goldens, walks)
+src/devices/             devices.toml (the devices dsn knows, carried in dsn) and the
+                         user's own [[devices]]: read and checked
 src/settings/, tools.rs  dsn's settings; finding eink-qemu and cargo
 src/changelog/           dsn changelog: history.rs reads git, github.rs who wrote it; CHANGELOG.md
 src/update/              dsn's releases on GitHub; install.rs: self-update's download and swap
