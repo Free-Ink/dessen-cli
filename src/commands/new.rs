@@ -1,7 +1,9 @@
 //! `dsn new`: a new app, from dessen-tooling's template. `dsn new NAME` makes
 //! it in a new folder; `dsn new` alone makes it in the current folder, empty,
-//! and names it after the folder. It asks for what the menu shows and who
-//! makes the app, offering what git knows.
+//! and names it after the folder. It asks for what the menu shows, how the
+//! app is driven, what it needs, the readers to test it on and who makes it,
+//! offering what git knows, then shows the answers to confirm. A flag skips
+//! its question; `--yes`, or no terminal, takes every default.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -10,9 +12,13 @@ use anyhow::{Context, Result, bail, ensure};
 use clap::Args;
 
 use crate::project::manifest::store::{is_id, is_person, is_website};
-use crate::project::manifest::{Manifest, REQUIREMENTS};
-use crate::scaffold::author::{email_of, git_author, id_from};
+use crate::project::manifest::{Manifest, REQUIREMENTS, SCHEMA};
+use crate::report::boards::{CEILING, ceiling};
+use crate::scaffold::author::{email_of, git_author, id_from, stand_in_id};
+use crate::scaffold::choices::{Driven, golden_sizes, readers_for, requires};
 use crate::scaffold::names::{check_name, check_title, name_from_folder, title_from};
+use crate::scaffold::readers::Reader;
+use crate::scaffold::template::icon_name;
 use crate::scaffold::{FIRST_VERSION, NewApp};
 use crate::{prompt, scaffold};
 
@@ -26,6 +32,9 @@ const PERSON: &str = "a name, or a name and an email address: Ana Lima <ana@exam
 const WEBSITE: &str = "a web address (https://…)";
 const ID: &str = "a reverse-DNS identifier, as org.example.word-game";
 
+/// Where every key of the files `dsn new` writes is explained.
+const REFERENCE: &str = "https://github.com/Free-Ink/dessen-cli/blob/main/docs/configuration.md";
+
 #[derive(Args)]
 pub struct Arguments {
     /// The app's name: its package, its binary and its folder on the card.
@@ -37,10 +46,13 @@ pub struct Arguments {
     /// The line under the title in the menu (asked for, if not given)
     #[arg(long)]
     description: Option<String>,
-    /// What a board needs to run the app: touch, buttons, psram (comma-separated)
+    /// What a board needs to run the app: touch, buttons, psram
+    /// (comma-separated; asked for as how it is driven and whether it needs
+    /// PSRAM, if not given)
     #[arg(long, value_delimiter = ',', value_name = "NEEDS")]
     requires: Vec<String>,
-    /// Offer the app as the reader's Home screen (a launcher)
+    /// Offer the app as the reader's Home screen, a launcher (asked for, if
+    /// not given)
     #[arg(long)]
     home: bool,
     /// An author, as "Ana Lima <ana@example.org>"; once for each (asked
@@ -51,7 +63,8 @@ pub struct Arguments {
     #[arg(long)]
     website: Option<String>,
     /// The app's reverse-DNS identifier, as org.example.word-game (asked
-    /// for; else what the website or the author's email address suggests)
+    /// for; else what the website or the author's email address suggests,
+    /// else com.example.NAME)
     #[arg(long)]
     id: Option<String>,
     /// Ask nothing: what is not given takes its default
@@ -83,6 +96,23 @@ pub fn run(arguments: Arguments) -> Result<ExitCode> {
         None if asking => prompt::text("What it is for, in one line", DEFAULT_DESCRIPTION)?,
         None => DEFAULT_DESCRIPTION.to_string(),
     };
+    let requires = if arguments.requires.is_empty() && asking {
+        ask_requires()?
+    } else {
+        arguments.requires
+    };
+    let home = arguments.home
+        || (asking
+            && prompt::choose(
+                "Offer it as the reader's Home screen?",
+                &["No", "Yes: it is a launcher"],
+                0,
+            )? == 1);
+    let readers = if asking {
+        ask_readers(&requires)?
+    } else {
+        readers_for(&requires)
+    };
     let authors = if !arguments.authors.is_empty() {
         let mut authors = Vec::new();
         for author in arguments.authors {
@@ -108,20 +138,17 @@ pub fn run(arguments: Arguments) -> Result<ExitCode> {
         None => None,
     };
     let email = authors.first().and_then(|author| email_of(author));
-    let suggested = id_from(&name, website.as_deref(), email);
+    let suggested = id_from(&name, website.as_deref(), email).unwrap_or_else(|| stand_in_id(&name));
     let id = match arguments.id {
         Some(id) => Some(given(id, ID, is_id)?),
-        None if asking => ask(
-            "Identifier, reverse-DNS",
-            suggested.as_deref().unwrap_or_default(),
-            ID,
-            is_id,
-        )?,
-        None => suggested,
+        None if asking => ask("Identifier, reverse-DNS", &suggested, ID, is_id)?,
+        None => Some(suggested),
     };
+    let icon = icon_name(&name);
     let app = NewApp {
         name,
         manifest: Manifest {
+            schema: Some(SCHEMA.to_string()),
             title,
             description,
             id,
@@ -129,15 +156,107 @@ pub fn run(arguments: Arguments) -> Result<ExitCode> {
             website,
             authors,
             contributors: Vec::new(),
-            icon: None,
-            requires: arguments.requires,
-            home: arguments.home,
+            icon: Some(icon),
+            requires,
+            home,
         },
+        readers,
         folder,
     };
+    if asking {
+        eprintln!("\n{}", summary(&app));
+        if !prompt::confirm("Make it?", true)? {
+            eprintln!("nothing made");
+            return Ok(ExitCode::FAILURE);
+        }
+    }
     let files = scaffold::create(&app)?;
     print_made(&app, &files);
     Ok(ExitCode::SUCCESS)
+}
+
+/// `requires`, from how the app is driven and whether it needs PSRAM.
+fn ask_requires() -> Result<Vec<String>> {
+    let driven: Vec<&str> = Driven::ALL.iter().map(|driven| driven.words()).collect();
+    let driven = Driven::ALL[prompt::choose("How is it driven?", &driven, 0)?];
+    let without = format!(
+        "No: {} KB at most, which every reader gives",
+        CEILING / 1024
+    );
+    let with = format!(
+        "Yes: up to {} MB, on readers with PSRAM (not the Xteink X3 or X4)",
+        ceiling(true) / (1024 * 1024)
+    );
+    let psram = prompt::choose("Does it need PSRAM?", &[&without, &with], 0)? == 1;
+    Ok(requires(driven, psram))
+}
+
+/// The readers to test on, of those that can run an app that requires
+/// these: every one of them unless the answer leaves some out.
+fn ask_readers(requires: &[String]) -> Result<Vec<Reader>> {
+    let readers = readers_for(requires);
+    let labels: Vec<String> = readers.iter().map(|reader| reader.label()).collect();
+    loop {
+        let picked = prompt::choose_many(
+            "Readers to test on (Space ticks, Return accepts)",
+            &labels,
+            &vec![true; readers.len()],
+        )?;
+        if !picked.is_empty() {
+            return Ok(picked.into_iter().map(|index| readers[index]).collect());
+        }
+        eprintln!("  tick one reader at least");
+    }
+}
+
+/// The answers, to confirm before anything is made.
+fn summary(app: &NewApp) -> String {
+    let manifest = &app.manifest;
+    let none = || "none".to_string();
+    let requires = &manifest.requires;
+    let readers: Vec<String> = app.readers.iter().map(|reader| reader.label()).collect();
+    let rows = [
+        ("Name", app.name.clone()),
+        (
+            "Folder",
+            if app.folder == Path::new(".") {
+                "this one".to_string()
+            } else {
+                format!("{}/", app.folder.display())
+            },
+        ),
+        ("Title", manifest.title.clone()),
+        ("Description", manifest.description.clone()),
+        ("Driven by", Driven::of(requires).words().to_lowercase()),
+        (
+            "PSRAM",
+            if requires.iter().any(|need| need == "psram") {
+                "needed".to_string()
+            } else {
+                "not needed".to_string()
+            },
+        ),
+        (
+            "Home screen",
+            if manifest.home { "yes" } else { "no" }.to_string(),
+        ),
+        ("Readers", readers.join(", ")),
+        ("Goldens", golden_sizes(&app.readers).join(", ")),
+        (
+            "Authors",
+            if manifest.authors.is_empty() {
+                none()
+            } else {
+                manifest.authors.join(", ")
+            },
+        ),
+        ("Website", manifest.website.clone().unwrap_or_else(none)),
+        ("Identifier", manifest.id.clone().unwrap_or_else(none)),
+    ];
+    rows.iter()
+        .map(|(label, value)| format!("  {label:<12} {value}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// An answer, or none: an empty one, or `-`.
@@ -212,4 +331,5 @@ fn print_made(app: &NewApp, files: &[PathBuf]) {
         "  dsn test    # the first run writes the goldens and fails: look at them, then run it again\n  \
          dsn run     # on a reader's firmware (dsn doctor says what it needs)"
     );
+    println!("\nevery key of app.json, dsn.toml and the budget: {REFERENCE}");
 }

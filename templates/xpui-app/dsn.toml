@@ -1,6 +1,9 @@
-# Screen-test goldens at 480x800, at the EEGO A4's 552x768 and, for an app
-# the Xteink X3 runs (keys alone, no PSRAM), at its 528x792 (portrait of its
-# 792x528 panel): problems at those sizes show only on those readers. A walk
-# is compared at a size only when it runs there (tests/*.scenarios: `sizes`).
+#:schema https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/schemas/dsn.schema.json
+# dsn's settings for this app, before the global ones: every key is in the
+# Dessen CLI's docs/configuration.md. Screen-test goldens at the screens of
+# the readers the app is tested on: 480x800 (Xteink X4 and X4 Pro, BOOX
+# Picco, Sticky), the Xteink X3's 528x792 (its 792x528 panel in portrait)
+# and the EEGO A4's 552x768. A walk is compared at a size only when it runs
+# there (tests/*.scenarios: `sizes`).
 [test]
-goldens = ["480x800", "552x768", "528x792"]
+goldens = ["480x800", "528x792", "552x768"]

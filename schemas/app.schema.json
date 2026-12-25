@@ -1,0 +1,120 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/schemas/app.schema.json",
+  "title": "dessen app manifest",
+  "description": "app.json, a dessen app's menu entry: manifest.json on the reader's card. Every key: docs/configuration.md in the Dessen CLI.",
+  "type": "object",
+  "required": [
+    "title"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "description": "This schema's address, for an editor. dsn build leaves it out of the card's manifest.json.",
+      "type": "string"
+    },
+    "title": {
+      "description": "The label the reader's menu shows, in Title Case, at most about 36 characters. Needed.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 36,
+      "examples": [
+        "Word Game"
+      ]
+    },
+    "description": {
+      "description": "The line the menu shows under the title: what the app is for.",
+      "type": "string",
+      "examples": [
+        "Find words in a grid"
+      ]
+    },
+    "id": {
+      "description": "Reverse-DNS identifier, the first parts a domain the author owns. A store knows the app by it: it never changes after the first release.",
+      "type": "string",
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)+$",
+      "examples": [
+        "org.example.word-game"
+      ]
+    },
+    "version": {
+      "description": "The app's version, as Cargo writes one; the same as Cargo.toml's.",
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z-]+(\\.[0-9A-Za-z-]+)*)?$",
+      "examples": [
+        "0.1.0",
+        "1.2.0-beta.1"
+      ]
+    },
+    "website": {
+      "description": "The app's own web page.",
+      "type": "string",
+      "pattern": "^https?://[^\\s/?#]+[^\\s]*$",
+      "examples": [
+        "https://example.org/word-game"
+      ]
+    },
+    "authors": {
+      "description": "Who made the app, as Cargo's authors were: \"Name <email>\", or \"Name\".",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "examples": [
+        [
+          "Ana Lima <ana@example.org>"
+        ]
+      ]
+    },
+    "contributors": {
+      "description": "People who helped since, written as the authors are, credited beside them.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "examples": [
+        [
+          "Bo Chen <bo@example.org>",
+          "Cy Diaz"
+        ]
+      ]
+    },
+    "icon": {
+      "description": "A PNG beside the manifest: 64x64, black, white and at most two greys, opaque. dsn build puts it in the card folder.",
+      "type": "string",
+      "pattern": "^[^./\\\\][^/\\\\]*\\.[Pp][Nn][Gg]$",
+      "examples": [
+        "word-game.png"
+      ]
+    },
+    "requires": {
+      "description": "What a board must have to run the app; a board without it does not list the app. Leave it out when the app works with keys and with touch.",
+      "type": "array",
+      "items": {
+        "enum": [
+          "touch",
+          "buttons",
+          "psram"
+        ]
+      },
+      "uniqueItems": true,
+      "default": [],
+      "examples": [
+        [
+          "touch"
+        ],
+        [
+          "psram"
+        ]
+      ]
+    },
+    "home": {
+      "description": "true offers the app as the reader's Home screen: a launcher.",
+      "type": "boolean",
+      "default": false
+    }
+  }
+}

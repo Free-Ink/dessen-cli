@@ -20,8 +20,19 @@ use crate::project::Project;
 /// What `requires` may name: a board without it cannot run the app.
 pub const REQUIREMENTS: [&str; 3] = ["touch", "buttons", "psram"];
 
+/// The key that names the manifest's JSON Schema, for an editor: dsn check
+/// takes it, and dsn build leaves it out of the card's manifest.json.
+pub const SCHEMA_KEY: &str = "$schema";
+
+/// The manifest's JSON Schema, `schemas/app.schema.json` in this repository.
+pub const SCHEMA: &str =
+    "https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/schemas/app.schema.json";
+
 #[derive(Serialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Manifest {
+    /// [`SCHEMA`], for an editor.
+    #[serde(rename = "$schema", skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
     pub title: String,
     pub description: String,
     /// Reverse-DNS, as `org.example.word-game`.
@@ -54,6 +65,19 @@ impl Manifest {
         text.push('\n');
         text
     }
+}
+
+/// The manifest as the card gets it, when it differs from the app's: without
+/// [`SCHEMA_KEY`], which only an editor reads. `None`: copy it as it is.
+pub fn for_card(text: &str) -> Option<String> {
+    let Ok(Value::Object(mut entries)) = serde_json::from_str::<Value>(text) else {
+        return None;
+    };
+    entries.shift_remove(SCHEMA_KEY)?;
+    let mut text =
+        serde_json::to_string_pretty(&Value::Object(entries)).expect("a manifest is plain JSON");
+    text.push('\n');
+    Some(text)
 }
 
 /// Stops a build whose manifest the firmware could not read.

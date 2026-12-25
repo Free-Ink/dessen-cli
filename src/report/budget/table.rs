@@ -8,7 +8,7 @@ use anyhow::{Context, Result, bail};
 use crate::report::budget::{Budget, TABLE};
 
 /// The keys of the table, in the order they are written.
-const KEYS: [&str; 5] = ["asks", "code", "heap_peak", "stack_peak", "slack"];
+pub const KEYS: [&str; 5] = ["asks", "code", "heap_peak", "stack_peak", "slack"];
 
 /// The budget in a parsed Cargo.toml; `None` when it has no table.
 pub fn read(cargo: &toml::Table) -> Result<Option<Budget>> {

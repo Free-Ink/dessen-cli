@@ -1,17 +1,19 @@
 //! An app's name, title and type name: what they may be, and one from another.
 
 use anyhow::{Result, ensure};
-/// Names the app's struct cannot take: the template's code already uses them.
-pub(super) const TAKEN_TYPE_NAMES: [&str; 9] = [
+/// Names the app's struct cannot take: the template's `main.rs` and
+/// `screen.rs`, where it lives, already use them.
+pub(super) const TAKEN_TYPE_NAMES: [&str; 10] = [
     "App",
-    "Button",
-    "ButtonStyle",
+    "Count",
+    "Counter",
+    "Default",
     "Msg",
     "NavigationScreen",
+    "Option",
     "Screen",
-    "Text",
+    "Some",
     "View",
-    "Vec",
 ];
 
 /// Names cargo or Rust will not take for a package.

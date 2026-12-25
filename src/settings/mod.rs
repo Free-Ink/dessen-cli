@@ -102,6 +102,72 @@ impl RunSettings {
     }
 }
 
+/// One key of dsn's settings: what `dsn config show` says of it when it is
+/// not set, and what the JSON Schema says of it (`schemas/dsn.schema.json`,
+/// whose descriptions are `what`, then `Unset: unset.`).
+pub struct Key {
+    /// As `dsn config set` names it.
+    pub name: &'static str,
+    /// What it is, in one line.
+    pub what: &'static str,
+    /// What dsn does when it is not set.
+    pub unset: &'static str,
+}
+
+/// Every key, in the order `dsn config show` lists them.
+pub const EVERY_KEY: [Key; 9] = [
+    Key {
+        name: "emulator",
+        what: "The eink-qemu command-line tool dsn run starts",
+        unset: "eink-qemu on the PATH, else the macOS app's",
+    },
+    Key {
+        name: "firmware.<board>",
+        what: "A board's CrossPoint build with dessen apps: a build folder or a firmware .bin",
+        unset: "dsn run and dsn flash need --firmware",
+    },
+    Key {
+        name: "run.board",
+        what: "The board dsn run and dsn flash use when none is named",
+        unset: "the only board with a firmware",
+    },
+    Key {
+        name: "run.card",
+        what: "The SD card image dsn run starts from (a copy of it)",
+        unset: "a blank card",
+    },
+    Key {
+        name: "run.wifi",
+        what: "Wi-Fi in the emulator, with its network saved on the card",
+        unset: "true",
+    },
+    Key {
+        name: "install.to",
+        what: "The card's folder as mounted, for dsn install",
+        unset: "the one CrossPoint card mounted",
+    },
+    Key {
+        name: "install.home",
+        what: "Whether dsn install makes the app the reader's Home screen",
+        unset: "false",
+    },
+    Key {
+        name: "install.eject",
+        what: "Whether dsn install ejects the card after",
+        unset: "true",
+    },
+    Key {
+        name: "test.goldens",
+        what: "The screen sizes dsn test keeps goldens at",
+        unset: "480x800 alone",
+    },
+];
+
+/// The settings' JSON Schema, `schemas/dsn.schema.json` in this repository:
+/// an app's `dsn.toml` names it on its first line, as `#:schema URL`.
+pub const SCHEMA: &str =
+    "https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/schemas/dsn.schema.json";
+
 /// The keys `dsn config set` takes.
 pub const KEYS: &str = "emulator, firmware.<board>, run.board, run.card, run.wifi, \
                         install.to, install.home, install.eject, test.goldens \
@@ -140,6 +206,41 @@ impl Settings {
             entries.push(("test.goldens".to_string(), goldens.join(",")));
         }
         entries
+    }
+
+    /// One comment line for each key these leave unset: its name, what it
+    /// is and what dsn does without it. Each board's firmware is one line, for
+    /// the boards with none.
+    pub fn unset_lines(&self) -> Vec<String> {
+        let width = EVERY_KEY
+            .iter()
+            .map(|key| key.name.len())
+            .max()
+            .unwrap_or(0);
+        let mut lines = Vec::new();
+        for key in &EVERY_KEY {
+            let mut what = key.what.to_string();
+            if key.name == "firmware.<board>" {
+                let without: Vec<&str> = Board::value_variants()
+                    .iter()
+                    .map(|board| board.name())
+                    .filter(|board| !self.firmware.contains_key(*board))
+                    .collect();
+                if without.is_empty() {
+                    continue;
+                }
+                if !self.firmware.is_empty() {
+                    what = format!("{what} (none for {})", without.join(", "));
+                }
+            } else if self.has(key.name) {
+                continue;
+            }
+            lines.push(format!(
+                "# {:<width$}  {what}; unset: {}",
+                key.name, key.unset
+            ));
+        }
+        lines
     }
 
     /// Whether `key` (as `dsn config set` names it) has a value here.

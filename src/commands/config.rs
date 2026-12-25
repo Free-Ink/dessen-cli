@@ -1,6 +1,7 @@
 //! `dsn config`: show or change dsn's settings. In an app, a change goes to
 //! the app's own file (`dsn.toml` or `.dsn.toml`); `--global`, or outside an
-//! app, to `~/.config/dsn/config.toml`.
+//! app, to `~/.config/dsn/config.toml`. `show` lists the keys not set too,
+//! with what dsn does without them.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -8,7 +9,6 @@ use std::process::ExitCode;
 use anyhow::Result;
 use clap::{Args, Subcommand};
 
-use crate::settings::KEYS;
 use crate::settings::files::Layers;
 
 #[derive(Args)]
@@ -22,7 +22,8 @@ pub struct Arguments {
 
 #[derive(Subcommand)]
 enum Action {
-    /// Show every setting and the file it comes from (the default)
+    /// Show every setting and the file it comes from, then the keys not set
+    /// and what dsn does without them (the default)
     Show,
     /// Set one: emulator, firmware.<board>, run.board, run.card, run.wifi
     Set { key: String, value: String },
@@ -67,16 +68,20 @@ fn show(layers: &Layers) {
         layers.global.file.display(),
         mark(&layers.global.file)
     );
-    let entries = layers.merged().entries();
-    if entries.is_empty() {
-        println!("# nothing set: the keys are {KEYS}");
-    }
-    for (key, value) in entries {
+    let merged = layers.merged();
+    for (key, value) in merged.entries() {
         let origin = if layers.source(&key) == layers.global.file {
             "global"
         } else {
             "app"
         };
         println!("{key} = {value}  # {origin}");
+    }
+    let unset = merged.unset_lines();
+    if !unset.is_empty() {
+        println!("# not set: what each is, and what dsn does without it");
+        for line in unset {
+            println!("{line}");
+        }
     }
 }

@@ -10,6 +10,21 @@ GitHub release takes its section as its notes.
   three sizes and a budget that passes `dsn check --budget`; with no website
   or email address its identifier is `com.example.<name>`. CI runs a fresh
   one through every gate.
+- `dsn new` asks a short form, with a default for each question: how the
+  app is driven (keys and touch, touch only, keys only), whether it needs
+  PSRAM, whether it is a Home screen launcher, and a checklist of the
+  readers to test on, whose screens become its golden sizes; then the
+  answers to confirm. Flags skip their questions; `--yes` or no terminal
+  takes every default, as before.
+- docs/configuration.md lists every file and key of an app: `app.json`,
+  `dsn.toml` and the global settings, the budget, `.cargo/config.toml`,
+  `rust-toolchain.toml` and the scenario files.
+- JSON Schemas for `app.json` and `dsn.toml` (`schemas/`), so an editor
+  completes their keys: `dsn new` names them (`$schema`, `#:schema`),
+  `dsn check` takes `$schema`, `dsn build` leaves it off the card's
+  `manifest.json`, and `dsn config set` keeps the `#:schema` line.
+- `dsn config` lists the keys that are not set too, each with what it is
+  and what dsn does without it.
 
 ## v0.2.2
 

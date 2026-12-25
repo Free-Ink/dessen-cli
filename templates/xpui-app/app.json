@@ -1,4 +1,5 @@
 {
+  "$schema": "https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/schemas/app.schema.json",
   "title": "Tally",
   "description": "Counts taps: a starting point for a dessen app",
   "id": "com.example.tally",

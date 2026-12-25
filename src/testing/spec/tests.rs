@@ -102,3 +102,37 @@ fn a_comment_after_a_setting_takes_two_spaces() {
     assert_eq!(read("app = a # b\n").unwrap().app, "a # b");
     assert_eq!(read("app = a  # b\n").unwrap().app, "a");
 }
+
+#[test]
+fn every_setting_and_walk_option_listed_is_read_and_no_other() {
+    use crate::testing::spec::lines::{SETTINGS, WALK_OPTIONS};
+    let value = |key: &str| match key {
+        "board" => "touch",
+        "sizes" => "480x800",
+        "standards" => "taps",
+        "coverage" => "full",
+        _ => "x",
+    };
+    for key in SETTINGS {
+        let text = if key == "app" {
+            "app = x\n".to_string()
+        } else {
+            format!("app = x\n{key} = {}\n", value(key))
+        };
+        assert!(read(&text).is_ok(), "{key}");
+    }
+    assert!(read("app = x\ncolour = blue\n").is_err());
+    for option in WALK_OPTIONS {
+        let word = match option {
+            "covers" | "pushed" => option.to_string(),
+            "skip" => "skip=fit".into(),
+            "fs" | "net" => format!("{option}=fixtures"),
+            _ => format!("{option}={}", value(option)),
+        };
+        assert!(
+            read(&format!("app = x\nwalk one {word} : n\n")).is_ok(),
+            "{option}"
+        );
+    }
+    assert!(read("app = x\nwalk one colour=blue : n\n").is_err());
+}

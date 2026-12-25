@@ -7,6 +7,7 @@ smallest app with a model, views, screen tests and unit tests, made with
 <p>
   <img src="tests/golden/tally/three-by-keys.png" width="240" alt="Tally at 480x800: three taps, Add One selected">
   <img src="tests/golden/tally/root@552x768.png" width="240" alt="Tally on the EEGO A4: no taps yet, Reset selected">
+  <img src="tests/golden/tally/x3-add@528x792.png" width="240" alt="Tally on the Xteink X3: one tap, Add One selected">
 </p>
 
 It is a [dessen](https://github.com/Free-Ink/dessen) app: a RISC-V program the
@@ -16,6 +17,9 @@ e-paper, and built, tested and run with `dsn`, the
 [Dessen CLI](https://github.com/Free-Ink/dessen-cli). Its manifest,
 [`app.json`](app.json), holds its title, description, identifier, version and
 icon. The pictures above are its screen tests' goldens: `dsn test` draws them.
+Every key of `app.json`, `dsn.toml` and the budget in `Cargo.toml` is in the
+Dessen CLI's
+[configuration reference](https://github.com/Free-Ink/dessen-cli/blob/main/docs/configuration.md).
 
 ## In numbers
 
@@ -96,11 +100,12 @@ cd tests/unit && cargo test   # the unit tests
   buttons, and say which button is selected. They run at 480x800, 800x480,
   552x768 and 1448x1072 on a board with keys and touch, and with touch
   alone; the X3's walks run at its 528x792, keys alone. The goldens are kept
-  at 480x800, at the EEGO A4's 552x768 and at the Xteink X3's 528x792
-  (`dsn.toml`). `dsn new` leaves out the walks on a board the manifest's
-  `requires` rules out, and the X3's size with them. The format is the
-  Dessen CLI's `docs/scenarios.md`; the screen standards are in dessen's
-  `docs/writing-apps.md`.
+  at the screens of the readers the app is tested on (`dsn.toml`): 480x800
+  (the Xteink X4 and X4 Pro, the BOOX Picco, the Sticky), the EEGO A4's
+  552x768 and the Xteink X3's 528x792. `dsn new` asks which readers, and
+  leaves out the walks on a board the manifest's `requires` rules out or
+  none of them has. The format is the Dessen CLI's `docs/scenarios.md`;
+  the screen standards are in dessen's `docs/writing-apps.md`.
 - **Unit tests** ([`tests/unit`](tests/unit)) cover the start, each tap and
   its words, and Reset.
 - **Lints:** `cargo fmt --check`; `cargo clippy --release -- -D warnings`

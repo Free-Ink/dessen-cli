@@ -1,4 +1,4 @@
-use crate::settings::Settings;
+use crate::settings::{EVERY_KEY, Settings};
 
 #[test]
 fn sets_and_unsets_keys() {
@@ -308,4 +308,233 @@ mod files {
                 .contains("board = \"picco\"")
         );
     }
+}
+
+#[test]
+fn lists_every_key_not_set_with_its_default() {
+    let every = Settings::default().unset_lines();
+    assert_eq!(every.len(), EVERY_KEY.len());
+    assert!(every[0].starts_with("# emulator  "));
+    assert!(
+        every
+            .iter()
+            .any(|line| line.starts_with("# run.wifi ") && line.ends_with("unset: true"))
+    );
+    let mut settings = Settings::default();
+    settings.set("run.wifi", "off").unwrap();
+    settings.set("firmware.x3", ".").unwrap();
+    let some = settings.unset_lines();
+    assert_eq!(some.len(), EVERY_KEY.len() - 1);
+    assert!(!some.iter().any(|line| line.starts_with("# run.wifi ")));
+    let firmware = some
+        .iter()
+        .find(|line| line.starts_with("# firmware.<board>"))
+        .unwrap();
+    assert!(firmware.contains("(none for x4, x4pro, picco, eego_a4, sticky)"));
+}
+
+/// The settings' JSON Schema, as an editor reads it.
+fn schema() -> serde_json::Value {
+    serde_json::from_str(include_str!("../../schemas/dsn.schema.json")).unwrap()
+}
+
+/// Every key the schema describes, as `dsn config set` names them, with its
+/// description: a table's keys under its name, a board's firmware as
+/// `firmware.<board>`.
+fn schema_keys(properties: &serde_json::Value, prefix: &str, keys: &mut Vec<(String, String)>) {
+    for (name, property) in properties.as_object().unwrap() {
+        let key = format!("{prefix}{name}");
+        if let Some(inner) = property.get("properties") {
+            schema_keys(inner, &format!("{key}."), keys);
+        } else {
+            let key = if property.get("propertyNames").is_some() {
+                format!("{key}.<board>")
+            } else {
+                key
+            };
+            let description = property["description"].as_str().unwrap().to_string();
+            keys.push((key, description));
+        }
+    }
+}
+
+/// A value of the type the schema gives, as TOML.
+fn sample(property: &serde_json::Value) -> String {
+    if let Some(choices) = property.get("enum") {
+        return format!("\"{}\"", choices[0].as_str().unwrap());
+    }
+    match property["type"].as_str().unwrap() {
+        "string" => "\"somewhere\"".into(),
+        "boolean" => "true".into(),
+        "array" => "[\"480x800\"]".into(),
+        "object" => format!(
+            "{{ {} = \"somewhere\" }}",
+            property["propertyNames"]["enum"][0]
+        ),
+        other => panic!("no sample of a {other}"),
+    }
+}
+
+/// Settings with every key set, written so a new field fails to compile here.
+fn every_setting() -> Settings {
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+    Settings {
+        emulator: Some(PathBuf::from("eink-qemu")),
+        firmware: BTreeMap::from([("x4".to_string(), PathBuf::from("build"))]),
+        run: crate::settings::RunSettings {
+            board: Some("x4".into()),
+            card: Some(PathBuf::from("card.img")),
+            wifi: Some(false),
+        },
+        install: crate::settings::InstallSettings {
+            to: Some(PathBuf::from("/Volumes/READER")),
+            home: Some(true),
+            eject: Some(false),
+        },
+        test: crate::settings::TestSettings {
+            goldens: Some(vec!["480x800".into()]),
+        },
+    }
+}
+
+#[test]
+fn the_schema_has_every_key_dsn_reads_and_no_other() {
+    let mut keys = Vec::new();
+    schema_keys(&schema()["properties"], "", &mut keys);
+    let in_schema: Vec<&str> = keys.iter().map(|(key, _)| key.as_str()).collect();
+    let listed: Vec<&str> = EVERY_KEY.iter().map(|key| key.name).collect();
+    assert_eq!(
+        in_schema, listed,
+        "the schema's keys are EVERY_KEY's, in order"
+    );
+    let set: Vec<String> = every_setting()
+        .entries()
+        .into_iter()
+        .map(|(key, _)| match key.strip_prefix("firmware.") {
+            Some(_) => "firmware.<board>".to_string(),
+            None => key,
+        })
+        .collect();
+    assert_eq!(set, listed, "EVERY_KEY lists every field of Settings");
+    for ((key, description), listed) in keys.iter().zip(&EVERY_KEY) {
+        assert_eq!(
+            description,
+            &format!("{}. Unset: {}.", listed.what, listed.unset),
+            "{key}: the schema says what dsn config show says"
+        );
+    }
+}
+
+#[test]
+fn a_file_with_every_key_of_the_schema_is_read() {
+    use std::fmt::Write as _;
+    let schema = schema();
+    let properties = schema["properties"].as_object().unwrap();
+    let mut text = String::new();
+    for (name, property) in properties {
+        if property.get("properties").is_none() {
+            writeln!(text, "{name} = {}", sample(property)).unwrap();
+        }
+    }
+    for (name, property) in properties {
+        if let Some(inner) = property.get("properties") {
+            writeln!(text, "[{name}]").unwrap();
+            for (key, value) in inner.as_object().unwrap() {
+                writeln!(text, "{key} = {}", sample(value)).unwrap();
+            }
+        }
+    }
+    let read: Settings =
+        toml::from_str(&text).unwrap_or_else(|problem| panic!("{problem}\n{text}"));
+    assert_eq!(read.entries().len(), EVERY_KEY.len(), "{text}");
+    // And back: what dsn writes has only keys the schema has.
+    let written: toml::Table = toml::from_str(&toml::to_string(&every_setting()).unwrap()).unwrap();
+    for (name, value) in &written {
+        let property = &properties[name.as_str()];
+        if let (Some(table), Some(inner)) = (value.as_table(), property.get("properties")) {
+            for key in table.keys() {
+                assert!(
+                    inner.get(key).is_some(),
+                    "{name}.{key} is not in the schema"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_schema_names_the_boards_dsn_knows() {
+    use clap::ValueEnum;
+    let boards: Vec<&str> = crate::emulator::Board::value_variants()
+        .iter()
+        .map(|board| board.name())
+        .collect();
+    let schema = schema();
+    let names = |value: &serde_json::Value| -> Vec<String> {
+        value
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|name| name.as_str().unwrap().to_string())
+            .collect()
+    };
+    let properties = &schema["properties"];
+    assert_eq!(
+        names(&properties["firmware"]["propertyNames"]["enum"]),
+        boards
+    );
+    assert_eq!(
+        names(&properties["run"]["properties"]["board"]["enum"]),
+        boards
+    );
+    assert_eq!(schema["$id"], crate::settings::SCHEMA);
+}
+
+#[test]
+fn every_key_is_set_and_unset_by_its_name() {
+    for key in &EVERY_KEY {
+        let name = key.name.replace("<board>", "x4");
+        let value = match name.as_str() {
+            "run.board" => "x4",
+            "run.wifi" | "install.home" | "install.eject" => "on",
+            "test.goldens" => "480x800",
+            _ => ".",
+        };
+        let mut settings = Settings::default();
+        settings
+            .set(&name, value)
+            .unwrap_or_else(|problem| panic!("{name}: {problem}"));
+        assert!(settings.has(&name), "{name}");
+        settings.unset(&name).unwrap();
+        assert!(!settings.has(&name), "{name}");
+    }
+}
+
+#[test]
+fn a_settings_file_keeps_its_schema_line() {
+    let root = std::env::temp_dir().join(format!("dsn-schema-line-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let global = root.join("config.toml");
+    let mut layers = crate::settings::files::Layers::load_at(None, global.clone()).unwrap();
+    layers.target(true).settings.set("run.wifi", "off").unwrap();
+    layers.target(true).save().unwrap();
+    let written = std::fs::read_to_string(&global).unwrap();
+    assert!(
+        written.starts_with(&format!("#:schema {}\n", crate::settings::SCHEMA)),
+        "a new file names the schema: {written}"
+    );
+    std::fs::write(&global, "#:schema ./mine.json\n[run]\nwifi = false\n").unwrap();
+    let mut layers = crate::settings::files::Layers::load_at(None, global.clone()).unwrap();
+    layers
+        .target(true)
+        .settings
+        .set("install.home", "on")
+        .unwrap();
+    layers.target(true).save().unwrap();
+    let written = std::fs::read_to_string(&global).unwrap();
+    assert!(written.starts_with("#:schema ./mine.json\n"), "{written}");
+    assert!(written.contains("home = true"), "{written}");
+    std::fs::remove_dir_all(&root).unwrap();
 }

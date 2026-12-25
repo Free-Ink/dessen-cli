@@ -39,9 +39,11 @@ dsn run        # in eink-qemu, on a CrossPoint build with dessen
 dsn install    # build, then copy it onto the reader's card
 ```
 
-`dsn new` gives you a working app written with
+`dsn new` asks a few questions (how the app is driven, whether it needs
+PSRAM, the readers to test on), then gives you a working app written with
 [XPUI](https://github.com/XPUI-Framework/xpui-framework), screen tests that pass, and a
-GitHub workflow that runs them, ready to change.
+GitHub workflow that runs them, ready to change. Every key of the files it
+writes: [docs/configuration.md](docs/configuration.md).
 
 ## What dsn does
 
@@ -108,6 +110,7 @@ rehearses the write before it writes, and never touches the boot area.
 |---|---|
 | [docs/dsn.md](docs/dsn.md) | Every command and its options |
 | [docs/scenarios.md](docs/scenarios.md) | Walks, checks, goldens, coverage and the standards |
+| [docs/configuration.md](docs/configuration.md) | Every file and key of an app: `app.json`, `dsn.toml`, the budget, the scenario files; the JSON Schemas editors complete them with |
 | [docs/installing.md](docs/installing.md) | Installing and updating dsn |
 | [docs/architecture.md](docs/architecture.md) | How dsn is built: its code, and the dessen runtime it compiles in |
 | [docs/releasing.md](docs/releasing.md) | Releasing a new dsn |

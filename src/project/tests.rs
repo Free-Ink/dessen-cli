@@ -76,3 +76,34 @@ fn the_target_is_the_apps_cargo_config_else_rv32im() {
     assert_eq!(found().target, "riscv32imc-unknown-none-elf");
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn the_configuration_reference_names_every_key() {
+    let reference = include_str!("../../docs/configuration.md");
+    let named = |key: &str| reference.contains(&format!("| `{key}"));
+    let lists: [(&str, &[&str]); 5] = [
+        ("app.json", &crate::project::manifest::rules::KEYS),
+        ("the budget", &crate::report::budget::table::KEYS),
+        ("a scenario file", &crate::testing::spec::lines::SETTINGS),
+        ("a walk", &crate::testing::spec::lines::WALK_OPTIONS),
+        ("app.json", &[crate::project::manifest::SCHEMA_KEY]),
+    ];
+    for (file, keys) in lists {
+        for key in keys {
+            assert!(
+                named(key),
+                "docs/configuration.md has no row for {file}'s {key}"
+            );
+        }
+    }
+    for key in &crate::settings::EVERY_KEY {
+        assert!(
+            named(key.name),
+            "docs/configuration.md has no row for {}",
+            key.name
+        );
+    }
+    for key in ["manifest", "tests"] {
+        assert!(named(key), "[package.metadata.dessen] {key}");
+    }
+}

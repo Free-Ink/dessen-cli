@@ -1,0 +1,110 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/Free-Ink/dessen-cli/main/schemas/dsn.schema.json",
+  "title": "dsn settings",
+  "description": "dsn's settings: an app's dsn.toml or .dsn.toml (paths relative to the app), and the global ~/.config/dsn/config.toml (dsn config path). Every key: docs/configuration.md in the Dessen CLI.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "emulator": {
+      "description": "The eink-qemu command-line tool dsn run starts. Unset: eink-qemu on the PATH, else the macOS app's.",
+      "type": "string"
+    },
+    "firmware": {
+      "description": "A board's CrossPoint build with dessen apps: a build folder or a firmware .bin. Unset: dsn run and dsn flash need --firmware.",
+      "type": "object",
+      "propertyNames": {
+        "enum": [
+          "x3",
+          "x4",
+          "x4pro",
+          "picco",
+          "eego_a4",
+          "sticky"
+        ]
+      },
+      "additionalProperties": {
+        "type": "string"
+      },
+      "examples": [
+        {
+          "x4pro": "../builds/x4pro"
+        }
+      ]
+    },
+    "run": {
+      "description": "What dsn run (and dsn flash, for the board) uses.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "board": {
+          "description": "The board dsn run and dsn flash use when none is named. Unset: the only board with a firmware.",
+          "enum": [
+            "x3",
+            "x4",
+            "x4pro",
+            "picco",
+            "eego_a4",
+            "sticky"
+          ]
+        },
+        "card": {
+          "description": "The SD card image dsn run starts from (a copy of it). Unset: a blank card.",
+          "type": "string"
+        },
+        "wifi": {
+          "description": "Wi-Fi in the emulator, with its network saved on the card. Unset: true.",
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "install": {
+      "description": "What dsn install uses.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "to": {
+          "description": "The card's folder as mounted, for dsn install. Unset: the one CrossPoint card mounted.",
+          "type": "string"
+        },
+        "home": {
+          "description": "Whether dsn install makes the app the reader's Home screen. Unset: false.",
+          "type": "boolean",
+          "default": false
+        },
+        "eject": {
+          "description": "Whether dsn install ejects the card after. Unset: true.",
+          "type": "boolean",
+          "default": true
+        }
+      }
+    },
+    "test": {
+      "description": "What dsn test keeps of the screens it draws.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "goldens": {
+          "description": "The screen sizes dsn test keeps goldens at. Unset: 480x800 alone.",
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*x[1-9][0-9]*$"
+          },
+          "minItems": 1,
+          "uniqueItems": true,
+          "default": [
+            "480x800"
+          ],
+          "examples": [
+            [
+              "480x800",
+              "552x768"
+            ]
+          ]
+        }
+      }
+    }
+  }
+}

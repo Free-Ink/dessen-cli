@@ -15,7 +15,11 @@ use std::path::{Component, Path, PathBuf};
 use anyhow::{Context, Result, bail};
 
 use crate::project::Project;
-use crate::settings::{KEYS, Settings};
+use crate::settings::{KEYS, SCHEMA, Settings};
+
+/// How a TOML file names its JSON Schema for an editor (taplo, Even Better
+/// TOML): its first line, `#:schema URL`.
+pub const SCHEMA_DIRECTIVE: &str = "#:schema ";
 
 /// The names an app's settings file may have, the first one made when
 /// neither is there yet.
@@ -84,22 +88,25 @@ pub struct Layer {
     pub file: PathBuf,
     pub root: Option<PathBuf>,
     pub settings: Settings,
+    /// The file's `#:schema` line, for an editor: kept when it is written
+    /// (one naming [`SCHEMA`] is added to a file that has none).
+    schema_line: Option<String>,
 }
 
 impl Layer {
     fn load(file: PathBuf, root: Option<PathBuf>) -> Result<Layer> {
-        let mut settings = if file.is_file() {
-            let text = std::fs::read_to_string(&file)
-                .with_context(|| format!("cannot read {}", file.display()))?;
-            toml::from_str(&text).with_context(|| {
-                format!(
-                    "{} is not dsn's settings (the keys are {KEYS})",
-                    file.display()
-                )
-            })?
+        let text = if file.is_file() {
+            std::fs::read_to_string(&file)
+                .with_context(|| format!("cannot read {}", file.display()))?
         } else {
-            Settings::default()
+            String::new()
         };
+        let mut settings: Settings = toml::from_str(&text).with_context(|| {
+            format!(
+                "{} is not dsn's settings (the keys are {KEYS})",
+                file.display()
+            )
+        })?;
         if let Some(root) = &root {
             settings.map_paths(|path| {
                 if path.is_relative() {
@@ -109,10 +116,16 @@ impl Layer {
                 }
             });
         }
+        let schema_line = text
+            .lines()
+            .next()
+            .filter(|line| line.starts_with(SCHEMA_DIRECTIVE))
+            .map(str::to_string);
         Ok(Layer {
             file,
             root,
             settings,
+            schema_line,
         })
     }
 
@@ -133,7 +146,14 @@ impl Layer {
             std::fs::create_dir_all(folder)
                 .with_context(|| format!("cannot make {}", folder.display()))?;
         }
-        let text = format!("{header}{}", toml::to_string(&settings)?);
+        // The file's own schema line, else this dsn's: an editor completes
+        // and checks the keys.
+        let schema = self
+            .schema_line
+            .clone()
+            .unwrap_or_else(|| format!("{SCHEMA_DIRECTIVE}{SCHEMA}"));
+        let schema = format!("{schema}\n");
+        let text = format!("{schema}{header}{}", toml::to_string(&settings)?);
         std::fs::write(&self.file, text)
             .with_context(|| format!("cannot write {}", self.file.display()))
     }

@@ -43,7 +43,8 @@ src/emulator/            dsn run; apps/: what goes on the card, built here or al
   web/                   its web page: staging.rs (the card), mirror/ (the page, kept),
                          server/ (one origin: the page, firmware and card; the link)
   card/                  MBR + FAT32 card images (fatfs)
-src/scaffold/            dsn new: templates/xpui-app renamed
+src/scaffold/            dsn new: templates/xpui-app renamed; choices.rs: what the
+                         answers decide (requires, readers, goldens, walks)
 src/settings/, tools.rs  dsn's settings; finding eink-qemu and cargo
 src/changelog/           dsn changelog: history.rs reads git, github.rs who wrote it; CHANGELOG.md
 src/update/              dsn's releases on GitHub; install.rs: self-update's download and swap
@@ -55,6 +56,9 @@ actions/dessen-test/     the GitHub Action: install.sh builds dsn
 templates/xpui-app/      the app dsn new makes; Cargo.toml.template is its Cargo.toml
 tests/end-to-end/        scenarios scripts/end-to-end.sh runs
 docs/scenarios.md        the reference: walks, goldens, checks, coverage, standards
+docs/configuration.md    every file and key of an app (tests hold it to the code)
+schemas/                 JSON Schemas of app.json and dsn.toml, for editors (tests
+                         hold them to the manifest rules and the settings)
 docs/dsn.md              every dsn command
 ```
 

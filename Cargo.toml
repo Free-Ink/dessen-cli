@@ -22,6 +22,7 @@ include = [
     "/src/**",
     "/native/**",
     "/docs/**",
+    "/schemas/**",
     "/templates/xpui-app/.gitignore",
     "/templates/xpui-app/*.json",
     "/templates/xpui-app/*.md",
@@ -126,6 +127,9 @@ md-5 = "0.11"
 # nothing in Rust calls them.
 libz-sys = { version = "1.1.33", features = ["static"] }
 openssl-sys = "0.9.118"
+# `dsn new`'s questions: arrow-key choices, a checklist, text with a default.
+# No features: no editor, password or fuzzy prompts.
+dialoguer = { version = "0.12", default-features = false }
 
 [build-dependencies]
 cc = "1.13.0"

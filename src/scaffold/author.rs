@@ -64,6 +64,13 @@ pub fn id_from(name: &str, website: Option<&str>, email: Option<&str>) -> Option
     is_id(&id).then_some(id)
 }
 
+/// The identifier of an app whose author gave no website or email address
+/// to make one from: `com.example.<name>`, valid for every name `dsn new`
+/// takes, until the author gives one of a domain they own.
+pub fn stand_in_id(name: &str) -> String {
+    format!("com.example.{name}")
+}
+
 /// A part as an identifier holds it: lower case, a `-` for anything else.
 fn id_part(part: &str) -> String {
     part.chars()

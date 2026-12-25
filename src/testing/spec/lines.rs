@@ -11,6 +11,16 @@ use crate::testing::text::split::shell_split;
 
 pub(super) const BLANKS: &[char] = &[' ', '\t', '\r', '\n'];
 
+/// The settings a scenario file may give before its walks: the parser takes
+/// these alone, so a new one is added here (and to docs/configuration.md).
+pub const SETTINGS: [&str; 6] = ["app", "manifest", "board", "sizes", "standards", "coverage"];
+
+/// The options a walk may give after its name: the parser takes these
+/// alone, so a new one is added here (and to docs/configuration.md).
+pub const WALK_OPTIONS: [&str; 8] = [
+    "expect", "board", "sizes", "fs", "net", "covers", "pushed", "skip",
+];
+
 /// `<width>x<height>`, each 1 to 32767.
 pub fn parse_size(size: &str) -> Option<(i32, i32)> {
     let (width, height) = size.split_once('x')?;
@@ -55,6 +65,14 @@ fn read_walk(spec: &mut Spec, rest: &str) -> Result<(), String> {
     for word in &head_words[1..] {
         let (key, value) = word.split_once('=').unwrap_or((word, ""));
         options.insert(key.to_string(), value.to_string());
+    }
+    let unknown: BTreeSet<String> = options
+        .keys()
+        .filter(|key| !WALK_OPTIONS.contains(&key.as_str()))
+        .cloned()
+        .collect();
+    if !unknown.is_empty() {
+        return Err(format!("{name}: unknown options {}", joined(&unknown)));
     }
     let mut walk = Walk {
         name: name.clone(),
@@ -152,6 +170,7 @@ pub(super) fn read_line(spec: &mut Spec, line: &str) -> Result<(), String> {
             .collect()
     };
     match key {
+        _ if !SETTINGS.contains(&key) => return Err(format!("unknown setting {key}")),
         "app" => spec.app = value.into(),
         "manifest" => spec.manifest = value.into(),
         "board" => spec.board = value.into(),

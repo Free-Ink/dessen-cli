@@ -48,7 +48,7 @@ Each board's firmware is a key of its own: an app can set `firmware.x4pro`
 and still take `firmware.x3` from the global file.
 
 ```sh
-dsn config                                      # every value, and which file it comes from
+dsn config                                      # every key: its value and file, or what dsn does without it
 dsn config set firmware.x4pro ../builds/x4pro   # in an app: into its dsn.toml
 dsn config set --global run.board x4pro         # into ~/.config/dsn/config.toml
 dsn config path                                 # the file a change goes to
@@ -59,35 +59,9 @@ when run in an app (making `dsn.toml` if it has neither), and the global one
 with `--global` or outside an app. A path is given from the current folder,
 as a shell would take it.
 
-```toml
-# dsn.toml, in the app's root
-[firmware]
-x4pro = "../../CrossPoint/builds/x4pro"
-
-[run]
-board = "x4pro"
-card = "tests/cards/sample.img"
-wifi = false
-
-[install]
-to = "/Volumes/READER"
-home = true
-
-[test]
-goldens = ["480x800", "552x768"]
-```
-
-| Key | What |
-|---|---|
-| `emulator` | The eink-qemu command-line tool. Without it: `eink-qemu` on the PATH, else the macOS app's |
-| `firmware.<board>` | A CrossPoint build with dessen apps, per board (`x3`, `x4`, `x4pro`, `picco`, and for `dsn flash` alone `eego_a4`, `sticky`): a PlatformIO build folder (`.pio/build/default`) or a firmware `.bin` |
-| `run.board` | The board `dsn run` and `dsn flash` use when none is named |
-| `run.card` | The SD card image `dsn run` starts from (a copy of it) |
-| `run.wifi` | `false` runs the emulator without Wi-Fi; on when unset |
-| `install.to` | The card's folder as mounted, for `dsn install` (need not be mounted when set) |
-| `install.home` | `true`: `dsn install` makes the app the Home screen; off when unset |
-| `install.eject` | `false`: `dsn install` leaves the card mounted; on when unset |
-| `test.goldens` | The screen sizes `dsn test` keeps goldens at (`dsn config set test.goldens 480x800,552x768`); 480x800 alone when unset. See [scenarios.md](scenarios.md#goldens-at-more-sizes) |
+`dsn config` also lists the keys that are not set, each with what it is
+and what dsn does without it. Every key, its values and its default:
+[configuration.md](configuration.md#dsntoml-and-the-global-settings).
 
 `dsn doctor` says what it found, and where.
 
@@ -105,13 +79,27 @@ empty (a `.git` folder or Finder's `.DS_Store` do not count), and names it
 after the folder: `Word Game` gives `word-game`. A name starts with a letter
 and holds lowercase letters, digits, `-` and `_`.
 
-It asks for the title (the menu shows it; Title Case, at most about 36
-characters; `word-game` suggests `Word Game`) and the description (the line
-under it), when there is a terminal to ask. `--requires touch,buttons,psram`
-says what a board needs (nothing: any board), and `--home` offers the app as
-the reader's Home screen.
+When there is a terminal to ask, it asks a short form, each question with
+its default ready (Return takes it):
 
-Then it asks for the manifest's store keys (see [the manifest](#the-manifest)):
+- **Title:** the menu shows it; Title Case, at most about 36 characters
+  (`word-game` suggests `Word Game`). **Description:** the line under it.
+- **How it is driven,** picked with the arrow keys: keys and touch (the
+  default: no `requires`), touch only (`requires` `touch`) or keys only
+  (`buttons`).
+- **Whether it needs PSRAM:** no (the default), or yes (`requires`
+  `psram`: up to what a PSRAM board gives an app, and never on the Xteink
+  X3 or X4).
+- **Whether it is a Home screen launcher:** no (the default), or yes
+  (`home`).
+- **The readers to test on,** a checklist (Space ticks) of the readers
+  that can run the app, each with its screen, all ticked: their screens are
+  the golden sizes in `dsn.toml`, and the walks on a board none of them has
+  are left out.
+
+`--requires touch,buttons,psram` answers how it is driven and PSRAM at once,
+and `--home` the launcher question. Then it asks for the manifest's store
+keys (see [the manifest](#the-manifest)):
 
 - **Author:** as `Name <email>`. Git's `user.name` and `user.email` are
   offered.
@@ -123,17 +111,22 @@ Then it asks for the manifest's store keys (see [the manifest](#the-manifest)):
   author owns before the first release.
 
 `-` leaves a key out. `--author` (once for each author), `--website` and
-`--id` give them on the command line. With `--yes` nothing is asked: the
-author is git's `user.name`, without an email address (the manifest is
-published with the app), and the identifier is the suggested one. The
-version is `0.1.0` in both `Cargo.toml` and `app.json`.
+`--id` give them on the command line. Last it shows the answers and asks
+whether to make the app; no makes nothing and exits 1. With `--yes`, or
+without a terminal (CI, a pipe), nothing is asked and every answer takes
+its default: no `requires` but the ones `--requires` names, every reader
+that can run the app, the author git's `user.name` without an email address
+(the manifest is published with the app), and the suggested identifier. The
+version is `0.1.0` in both `Cargo.toml` and `app.json`. The manifest's
+`$schema` and the `#:schema` line of `dsn.toml` let an editor complete their
+keys ([configuration.md](configuration.md#editor-completion)).
 
 The app is the Dessen CLI's `templates/xpui-app`, Tally, renamed:
 
 ```
 Cargo.toml, rust-toolchain.toml, .cargo/config.toml   how it builds
 app.json, <name>.png         its menu entry and its icon
-dsn.toml                     its golden sizes: 480x800, 552x768, 528x792
+dsn.toml                     its golden sizes, one per reader's screen
 src/main.rs                  its heap, stack and the screen it opens on
 src/model/                   the count and its words, as plain data
 src/views/                   the number over Reset and Add One
@@ -147,8 +140,9 @@ README.md, CHANGELOG.md
 
 Its walks run on a board with keys and touch, with touch alone, and with
 the Xteink X3's keys alone at 528x792; the walks on a board the app's
-`requires` rules out are left out (touch or psram: the X3's, and its golden
-size; buttons: touch alone). It has no goldens: the first `dsn test` writes
+`requires` rules out, or none of its readers has, are left out (touch or
+psram rule out the X3, and buttons touch alone; the X3's walks need the X3
+picked, the touch-alone ones a reader with touch). It has no goldens: the first `dsn test` writes
 them in `tests/golden/<name>/` and fails on purpose, so that someone looks
 at them. After that it passes `dsn check` (also `--budget`, after a build)
 with no warnings, and clippy.
@@ -218,16 +212,10 @@ Errors exit 1; warnings do not.
 
 ### The budget
 
-What the app may use, in bytes, in its Cargo.toml:
-
-```toml
-[package.metadata.dessen.budget]
-asks = 28096        # the memory the image asks for
-code = 23136        # .text
-heap_peak = 624     # the most heap a walk's step uses
-stack_peak = 2164   # the most stack
-slack = 256         # how far each may grow before dsn check fails
-```
+What the app may use, in bytes, in its Cargo.toml's
+`[package.metadata.dessen.budget]`: `asks`, `code`, `heap_peak`,
+`stack_peak` and `slack` ([configuration.md](configuration.md#packagemetadatadessenbudget)
+says what each holds).
 
 Every key is optional; `slack` is 0 without one. `dsn report --update-budget`
 builds the app and its test build, runs every walk step by step, and writes
@@ -255,21 +243,10 @@ what a store will list the app by.
 }
 ```
 
-| Key | What it holds |
-|---|---|
-| `title` | The menu's label, in Title Case. Needed. |
-| `description` | The line under the title. |
-| `requires` | What a board needs to run the app: `touch`, `buttons`, `psram`. |
-| `home` | `true` offers the app as the reader's Home screen. |
-| `id` | Reverse-DNS: lower-case parts split by dots, the first ones a domain the author owns. It stays the same for the app's life. |
-| `version` | As Cargo writes one: `1.2.0`, `1.2.0-beta.1`. For a Rust app, the same as Cargo.toml's. |
-| `website` | The app's own page: `https://…`. |
-| `authors` | Who made it, as Cargo's `authors` were: `"Name <email>"`, or `"Name"`. |
-| `contributors` | People who helped since, written the same, credited beside the authors. |
-| `icon` | A PNG beside the manifest, 64×64, in black, white and at most two greys, opaque. `dsn build` puts it in the card folder. The firmware does not show it yet. |
-
-Only `title` is needed. Each other key, when present, must hold what the table
-says.
+Only `title` is needed. Each other key, when present, must hold what it
+says: every key, its type, values and who reads it is in
+[configuration.md](configuration.md#appjson-the-manifest). `$schema` is for
+an editor; `dsn build` leaves it out of the card's `manifest.json`.
 
 ## dsn build
 

@@ -3,9 +3,11 @@ use std::path::{Path, PathBuf};
 
 use crate::findings::{Findings, Level};
 use crate::project::manifest::icon::{Icon, read};
+use crate::project::manifest::rules::KEYS;
 use crate::project::manifest::rules::{check, lower_case_word};
 use crate::project::manifest::store::{is_email, is_id, is_person, is_version, is_website};
 use crate::project::manifest::{Manifest, icon_of};
+use crate::project::manifest::{REQUIREMENTS, SCHEMA, SCHEMA_KEY, for_card};
 
 /// A new, empty folder for one test's files.
 fn folder(name: &str) -> PathBuf {
@@ -360,5 +362,86 @@ fn writes_the_store_keys_after_the_menu_entry() {
     assert!(
         !findings.has_errors(),
         "dsn check takes what dsn new writes"
+    );
+}
+
+/// The manifest's JSON Schema, as an editor reads it.
+fn schema() -> serde_json::Value {
+    serde_json::from_str(include_str!("../../../schemas/app.schema.json")).unwrap()
+}
+
+#[test]
+fn the_schema_has_every_key_dsn_check_takes_and_no_other() {
+    let schema = schema();
+    let properties: Vec<&str> = schema["properties"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let mut taken: Vec<&str> = KEYS.to_vec();
+    taken.push(SCHEMA_KEY);
+    let (mut sorted_properties, mut sorted_taken) = (properties.clone(), taken.clone());
+    sorted_properties.sort_unstable();
+    sorted_taken.sort_unstable();
+    assert_eq!(sorted_properties, sorted_taken);
+    let words: Vec<&str> = schema["properties"]["requires"]["items"]["enum"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|word| word.as_str().unwrap())
+        .collect();
+    assert_eq!(words, REQUIREMENTS);
+    assert_eq!(schema["required"], serde_json::json!(["title"]));
+    assert_eq!(schema["additionalProperties"], false);
+    assert_eq!(schema["$id"], SCHEMA);
+    // Every key dsn new can write is one the schema has.
+    let written = Manifest {
+        schema: Some(SCHEMA.into()),
+        title: "Tally".into(),
+        description: "Counts taps".into(),
+        id: Some("org.example.tally".into()),
+        version: Some("0.1.0".into()),
+        website: Some("https://example.org".into()),
+        authors: vec!["Ana Lima".into()],
+        contributors: vec!["Bo Chen".into()],
+        icon: Some("tally.png".into()),
+        requires: vec!["touch".into()],
+        home: true,
+    };
+    let written: serde_json::Value = serde_json::from_str(&written.to_json()).unwrap();
+    let written: Vec<&str> = written
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(
+        written, properties,
+        "dsn new writes every key, in the schema's order"
+    );
+}
+
+#[test]
+fn the_schema_key_is_taken_and_left_off_the_card() {
+    let text = format!(
+        "{{\n  \"{SCHEMA_KEY}\": \"{SCHEMA}\",\n  \"title\": \"Tally\",\n  \
+         \"description\": \"Counts taps\"\n}}\n"
+    );
+    assert!(levels(&text).iter().all(|(level, _)| *level == Level::Good));
+    assert_eq!(
+        for_card(&text).as_deref(),
+        Some("{\n  \"title\": \"Tally\",\n  \"description\": \"Counts taps\"\n}\n")
+    );
+    assert_eq!(
+        for_card("{ \"title\": \"Tally\" }"),
+        None,
+        "copied as it is"
+    );
+    let not_text = levels(&format!("{{ \"title\": \"Tally\", \"{SCHEMA_KEY}\": 3 }}"));
+    assert!(
+        not_text
+            .iter()
+            .any(|(level, message)| *level == Level::Warning && message.contains("$schema"))
     );
 }

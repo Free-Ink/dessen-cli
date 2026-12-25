@@ -49,7 +49,10 @@ echo "$out" | grep -q '0 problems, 0 warnings' || fail "the template has no warn
 "$dsn" build >/dev/null 2>&1 || fail "the template builds"
 [ -f build/plugin/tally/app.bin ] && [ -f build/plugin/tally/manifest.json ] ||
   fail "the card folder has app.bin and manifest.json"
-cmp -s app.json build/plugin/tally/manifest.json || fail "manifest.json is app.json"
+# manifest.json is app.json without "$schema", which only an editor reads.
+grep -q '"\$schema"' app.json || fail "the template's manifest names its schema"
+grep -v '"\$schema"' app.json | cmp -s - build/plugin/tally/manifest.json ||
+  fail "manifest.json is app.json without \$schema"
 # The icon the manifest names: checked, and put in the card folder beside it.
 echo "$out" | grep -q 'icon tally.png' || fail "dsn check looks at the icon: $out"
 cmp -s tally.png build/plugin/tally/tally.png || fail "the card folder has the icon"

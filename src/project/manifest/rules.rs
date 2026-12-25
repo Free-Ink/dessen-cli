@@ -5,10 +5,10 @@ use std::path::Path;
 use serde_json::{Map, Value};
 
 use crate::findings::Findings;
-use crate::project::manifest::{REQUIREMENTS, icon, store};
+use crate::project::manifest::{REQUIREMENTS, SCHEMA_KEY, icon, store};
 
 /// Every key a manifest may have.
-pub(super) const KEYS: [&str; 10] = [
+pub const KEYS: [&str; 10] = [
     "title",
     "description",
     "requires",
@@ -61,8 +61,15 @@ pub fn check(name: &str, text: &str, folder: &Path, findings: &mut Findings) {
     }
     store::check(name, &entries, findings);
     icon::check(name, &entries, folder, findings);
+    match entries.get(SCHEMA_KEY) {
+        None | Some(Value::String(_)) => {}
+        Some(_) => findings.warn(
+            format!("{name}: \"{SCHEMA_KEY}\" is not a string"),
+            "an editor reads it as the address of the manifest's JSON Schema",
+        ),
+    }
     for key in entries.keys() {
-        if !KEYS.contains(&key.as_str()) {
+        if !KEYS.contains(&key.as_str()) && key != SCHEMA_KEY {
             findings.warn(
                 format!("{name}: \"{key}\" is not a manifest key"),
                 format!("the keys are {}", KEYS.join(", ")),
